@@ -1,0 +1,46 @@
+# ============================================================================
+# voice-sales gitignore
+# ============================================================================
+# 정책 (사용자 합의 2026-05-17):
+#   - 코드 (.py .sh), 스펙 (.yaml .json persona), 문서 (.md) → tracking
+#   - 음원 산출물 (samples/*.wav), 캐시, 임시 산출물 → exclude
+#   - 다운로드된 모델 가중치는 HF cache (~/.cache/huggingface/) 라 자연 제외
+# ============================================================================
+
+# --- Audio samples (large, AI-generated, ephemeral) ---
+samples/
+
+# --- Results: csv는 산출물이지만 텍스트 + 작음 → 트래킹 (results/today/*.csv)
+#     listening_scores.md 도 트래킹.
+#     하지만 큰 raw 데이터 있으면 추가 필요 시 여기에.
+
+# --- Logs & runtime state ---
+*.log
+*.pid
+error.log
+
+# --- WebUI runtime temp files ---
+webui/tmp/
+
+# --- Downloaded model weights (local copies) ---
+pretrained_models/
+
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# --- IDE / OS ---
+.DS_Store
+.vscode/
+.idea/
+
+# --- Tool-specific ephemeral state ---
+.playwright-mcp/
+.sisyphus/
+.claude/
+
+# --- HF cache (in case sym-linked or copied locally) ---
+.cache/
+hf_cache/
