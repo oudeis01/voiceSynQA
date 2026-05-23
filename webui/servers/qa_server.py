@@ -1,0 +1,391 @@
+"""
+qa_server.py -- QA REST 서버
+실행 환경: voice_synth_QA
+포트: 8004
+
+제공 엔드포인트:
+  GET  /status       -- 서버/모델 상태
+  POST /wer          -- Whisper CER 계산
+  POST /sim          -- SpeechBrain speaker similarity
+  POST /loudness     -- LUFS 측정 + 선택적 정규화
+  POST /run_all      -- 위 3개 순차 실행 (완성된 qa 블록 반환)
+
+실행:
+  conda run -n voice_synth_QA uvicorn webui.servers.qa_server:app \\
+      --host 0.0.0.0 --port 8004
+
+또는 start_servers.sh 사용.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Optional
+
+# 프로젝트 루트를 sys.path 에 추가 (어느 디렉토리에서 실행해도 동작)
+_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+import numpy as np
+import pyloudnorm as pyln
+import soundfile as sf
+import torch
+import torchaudio.functional as TAF   # functional 만 사용 (load 는 sf 로 대체)
+import whisper
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+from speechbrain.inference.speaker import EncoderClassifier
+
+# ── 설정 상수 ──────────────────────────────────────────────────────────
+
+WHISPER_MODEL_ID  = "large-v3-turbo"
+SB_MODEL_ID       = "speechbrain/spkrec-ecapa-voxceleb"
+SB_SAVEDIR        = str(_ROOT / "pretrained_models" / "spkrec-ecapa-voxceleb")
+DEVICE            = "cuda" if torch.cuda.is_available() else "cpu"
+
+# ── 모델 싱글톤 컨테이너 ───────────────────────────────────────────────
+
+_models: dict = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """서버 기동 시 모델 로드, 종료 시 해제."""
+    print(f"[qa_server] 모델 로딩 시작 (device={DEVICE})")
+
+    t0 = time.time()
+    _models["whisper"] = whisper.load_model(WHISPER_MODEL_ID, device=DEVICE)
+    print(f"[qa_server] Whisper {WHISPER_MODEL_ID} 완료 ({time.time() - t0:.1f}s)")
+
+    t0 = time.time()
+    _models["speechbrain"] = EncoderClassifier.from_hparams(
+        source=SB_MODEL_ID,
+        savedir=SB_SAVEDIR,
+        run_opts={"device": DEVICE},
+    )
+    print(f"[qa_server] SpeechBrain ECAPA 완료 ({time.time() - t0:.1f}s)")
+
+    print("[qa_server] 준비 완료. http://localhost:8004")
+    yield
+
+    _models.clear()
+    print("[qa_server] 모델 언로드 완료.")
+
+
+app = FastAPI(
+    title="voice_synth_QA server",
+    version="1.0.0",
+    description="WER(Whisper) + SIM(SpeechBrain) + Loudness(pyloudnorm) QA 서버",
+    lifespan=lifespan,
+)
+
+
+# ── 요청 / 응답 스키마 ─────────────────────────────────────────────────
+
+class WERRequest(BaseModel):
+    audio_path: str
+    reference_text: str
+    threshold_cer: float = 0.08
+    language: str = "ko"
+
+
+class WERResponse(BaseModel):
+    transcript_asr: str
+    cer: float
+    threshold_cer: float
+    passed: bool
+    model: str
+
+
+class SIMRequest(BaseModel):
+    audio_path: str
+    ref_anchor_path: str
+    threshold: float = 0.70
+
+
+class SIMResponse(BaseModel):
+    score: float
+    threshold: float
+    passed: bool
+    model: str
+    ref_anchor: str
+
+
+class LoudnessRequest(BaseModel):
+    audio_path: str
+    target_lufs: float = -18.0
+    normalize: bool = True          # WebUI 토글과 연동
+    peak_ceiling_dbfs: float = -1.0
+
+
+class LoudnessResponse(BaseModel):
+    lufs_integrated_raw: float
+    lufs_target: float
+    normalized: bool
+    peak_dbfs_post: Optional[float] = None
+    normalized_wav: Optional[str] = None
+
+
+class FullQARequest(BaseModel):
+    audio_path: str
+    reference_text: str
+    ref_anchor_path: str
+    threshold_cer: float = 0.08
+    threshold_sim: float = 0.70
+    target_lufs: float = -18.0
+    normalize: bool = True
+    language: str = "ko"
+
+
+class FullQAResponse(BaseModel):
+    wer: WERResponse
+    speaker_sim: SIMResponse
+    loudness: LoudnessResponse
+    all_passed: bool    # wer.passed AND sim.passed (loudness 는 정보용)
+
+
+# ── 내부 헬퍼 ─────────────────────────────────────────────────────────
+
+def _strip_nonverbal_tags(text: str) -> str:
+    """WER 계산 전 OmniVoice non-verbal 태그 제거. 예: [sigh], [question-oh]"""
+    return re.sub(r'\[[\w-]+\]', '', text).strip()
+
+
+def _normalize_for_cer(text: str) -> str:
+    """
+    CER 계산 전처리: 구두점 제거 + 공백 제거.
+    OmniVoice prosody cue(... ! ?)는 발화 내용과 무관 -- 제거해야 공정한 비교.
+    한국어 음절 + 영숫자만 보존.
+    """
+    # 구두점, 특수문자 제거 (유니코드 단어 문자 + 숫자만 보존)
+    text = re.sub(r'[^\w]', '', text, flags=re.UNICODE)
+    return text.lower()
+
+
+def _compute_cer(reference: str, hypothesis: str) -> float:
+    """
+    Character Error Rate (Levenshtein 기반).
+    구두점 제거 후 공백 제거, 문자 단위 비교 -- 한국어에 적합.
+    """
+    ref = _normalize_for_cer(reference)
+    hyp = _normalize_for_cer(hypothesis)
+    if len(ref) == 0:
+        return 0.0 if len(hyp) == 0 else 1.0
+
+    # Levenshtein DP
+    d = [[0] * (len(hyp) + 1) for _ in range(len(ref) + 1)]
+    for i in range(len(ref) + 1):
+        d[i][0] = i
+    for j in range(len(hyp) + 1):
+        d[0][j] = j
+    for i in range(1, len(ref) + 1):
+        for j in range(1, len(hyp) + 1):
+            cost = 0 if ref[i - 1] == hyp[j - 1] else 1
+            d[i][j] = min(
+                d[i - 1][j] + 1,       # deletion
+                d[i][j - 1] + 1,       # insertion
+                d[i - 1][j - 1] + cost # substitution
+            )
+    return round(d[len(ref)][len(hyp)] / len(ref), 4)
+
+
+def _load_wav_16k_mono(path: str) -> torch.Tensor:
+    """
+    WAV 로드 후 16kHz mono 변환.
+    soundfile 로 로드 (torchaudio.load 는 torchcodec 의존성 회피).
+    반환: (1, T) float32 CPU tensor.
+    """
+    data, sr = sf.read(path, always_2d=True)           # numpy (N, C) float64
+    wav = torch.from_numpy(data.T).float()              # -> (C, N) float32
+    if wav.shape[0] > 1:                               # 스테레오 -> 모노
+        wav = wav.mean(dim=0, keepdim=True)
+    if sr != 16000:                                    # 리샘플링
+        wav = TAF.resample(wav, sr, 16000)
+    return wav                                         # shape: (1, T)
+
+
+# ── 엔드포인트 ────────────────────────────────────────────────────────
+
+@app.get("/status")
+def status() -> dict:
+    """서버 상태 및 로드된 모델 목록 반환."""
+    vram_info: Optional[dict] = None
+    if torch.cuda.is_available():
+        allocated = torch.cuda.memory_allocated() / 1e9
+        reserved  = torch.cuda.memory_reserved()  / 1e9
+        vram_info = {
+            "allocated_gb": round(allocated, 2),
+            "reserved_gb":  round(reserved, 2),
+        }
+    return {
+        "ok":             True,
+        "models_loaded":  list(_models.keys()),
+        "device":         DEVICE,
+        "whisper_model":  WHISPER_MODEL_ID,
+        "sb_model":       SB_MODEL_ID,
+        "vram":           vram_info,
+    }
+
+
+@app.post("/wer", response_model=WERResponse)
+def run_wer(req: WERRequest) -> WERResponse:
+    """
+    Whisper 로 오디오 전사 후 reference_text 와 CER 계산.
+    non-verbal 태그는 비교 전 자동 제거.
+    """
+    if not Path(req.audio_path).exists():
+        raise HTTPException(404, f"오디오 파일 없음: {req.audio_path}")
+
+    wm = _models.get("whisper")
+    if wm is None:
+        raise HTTPException(503, "Whisper 모델이 로드되지 않았습니다.")
+
+    result = wm.transcribe(
+        req.audio_path,
+        language=req.language,
+        fp16=(DEVICE == "cuda"),
+    )
+    transcript = result["text"].strip()
+
+    ref_clean = _strip_nonverbal_tags(req.reference_text)
+    cer = _compute_cer(ref_clean, transcript)
+
+    return WERResponse(
+        transcript_asr=transcript,
+        cer=cer,
+        threshold_cer=req.threshold_cer,
+        passed=(cer <= req.threshold_cer),
+        model=f"openai/whisper-{WHISPER_MODEL_ID}",
+    )
+
+
+@app.post("/sim", response_model=SIMResponse)
+def run_sim(req: SIMRequest) -> SIMResponse:
+    """SpeechBrain ECAPA-TDNN 으로 speaker cosine similarity 계산."""
+    for p in (req.audio_path, req.ref_anchor_path):
+        if not Path(p).exists():
+            raise HTTPException(404, f"파일 없음: {p}")
+
+    sb = _models.get("speechbrain")
+    if sb is None:
+        raise HTTPException(503, "SpeechBrain 모델이 로드되지 않았습니다.")
+
+    wav1 = _load_wav_16k_mono(req.audio_path)
+    wav2 = _load_wav_16k_mono(req.ref_anchor_path)
+
+    with torch.no_grad():
+        emb1 = sb.encode_batch(wav1).squeeze()   # (D,)
+        emb2 = sb.encode_batch(wav2).squeeze()   # (D,)
+
+    score = float(
+        torch.nn.functional.cosine_similarity(emb1, emb2, dim=0).item()
+    )
+    score = round(score, 4)
+
+    return SIMResponse(
+        score=score,
+        threshold=req.threshold,
+        passed=(score >= req.threshold),
+        model=SB_MODEL_ID,
+        ref_anchor=req.ref_anchor_path,
+    )
+
+
+@app.post("/loudness", response_model=LoudnessResponse)
+def run_loudness(req: LoudnessRequest) -> LoudnessResponse:
+    """
+    EBU R128 LUFS 측정.
+    req.normalize=True 이면 target_lufs 로 정규화 후 _norm.wav 저장.
+    """
+    if not Path(req.audio_path).exists():
+        raise HTTPException(404, f"오디오 파일 없음: {req.audio_path}")
+
+    data, rate = sf.read(req.audio_path, always_2d=True)   # shape: (N, C)
+    meter = pyln.Meter(rate)
+
+    try:
+        lufs_raw = float(meter.integrated_loudness(data))
+    except Exception:
+        lufs_raw = float("-inf")
+
+    if not req.normalize:
+        return LoudnessResponse(
+            lufs_integrated_raw=round(lufs_raw, 2),
+            lufs_target=req.target_lufs,
+            normalized=False,
+        )
+
+    # -inf 대처: 측정 불가능한 오디오 (무음 등)
+    if not np.isfinite(lufs_raw):
+        return LoudnessResponse(
+            lufs_integrated_raw=lufs_raw,
+            lufs_target=req.target_lufs,
+            normalized=False,
+        )
+
+    # pyloudnorm 정규화 (1D or 2D 모두 지원)
+    data_1d = data[:, 0] if data.ndim == 2 and data.shape[1] == 1 else data
+    try:
+        normalized = pyln.normalize.loudness(data_1d, lufs_raw, req.target_lufs)
+    except Exception as e:
+        raise HTTPException(500, f"loudness 정규화 실패: {e}")
+
+    # Peak ceiling 적용
+    peak_limit = 10 ** (req.peak_ceiling_dbfs / 20)
+    current_peak = float(np.max(np.abs(normalized)))
+    if current_peak > peak_limit and current_peak > 0:
+        normalized = normalized * (peak_limit / current_peak)
+
+    peak_dbfs_post = round(
+        20 * np.log10(float(np.max(np.abs(normalized))) + 1e-10), 2
+    )
+
+    # 파일 저장: <name>_norm.wav
+    src = Path(req.audio_path)
+    norm_path = src.with_stem(src.stem + "_norm")
+    sf.write(str(norm_path), normalized, rate)
+
+    return LoudnessResponse(
+        lufs_integrated_raw=round(lufs_raw, 2),
+        lufs_target=req.target_lufs,
+        normalized=True,
+        peak_dbfs_post=peak_dbfs_post,
+        normalized_wav=str(norm_path),
+    )
+
+
+@app.post("/run_all", response_model=FullQAResponse)
+def run_full_qa(req: FullQARequest) -> FullQAResponse:
+    """
+    WER -> SIM -> Loudness 순차 실행.
+    반환값: metadata_schema.md 의 qa 블록과 동일 구조.
+    all_passed = wer.passed AND sim.passed (loudness 는 정보용).
+    """
+    wer_res = run_wer(WERRequest(
+        audio_path=req.audio_path,
+        reference_text=req.reference_text,
+        threshold_cer=req.threshold_cer,
+        language=req.language,
+    ))
+    sim_res = run_sim(SIMRequest(
+        audio_path=req.audio_path,
+        ref_anchor_path=req.ref_anchor_path,
+        threshold=req.threshold_sim,
+    ))
+    loudness_res = run_loudness(LoudnessRequest(
+        audio_path=req.audio_path,
+        target_lufs=req.target_lufs,
+        normalize=req.normalize,
+    ))
+
+    return FullQAResponse(
+        wer=wer_res,
+        speaker_sim=sim_res,
+        loudness=loudness_res,
+        all_passed=(wer_res.passed and sim_res.passed),
+    )

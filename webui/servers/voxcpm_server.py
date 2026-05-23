@@ -1,0 +1,195 @@
+"""
+voxcpm_server.py -- VoxCPM2 REST 서버
+실행 환경: voxcpm_batch
+포트: 8003
+
+모드:
+  reference_wav_path 없음 → voice_design (description-only TTS)
+  reference_wav_path 있음 → voice_clone (controllable cloning)
+
+VoxCPM2 입력 형식:
+  text = description_text + "\n\n" + dialogue
+  description_text 로 음성 스타일을 제어 (anchor 없어도 동작).
+
+엔드포인트:
+  GET  /status       -- 서버/모델 상태
+  POST /load         -- 모델 VRAM 로드 (lazy)
+  POST /unload       -- VRAM 해제
+  POST /generate     -- 음성 생성
+
+실행:
+  conda run -n voxcpm_batch uvicorn webui.servers.voxcpm_server:app \\
+      --host 0.0.0.0 --port 8003
+또는: bash webui/start_servers.sh voxcpm
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Optional
+
+_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+import soundfile as sf
+import torch
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+# ── 상수 ──────────────────────────────────────────────────────────────
+MODEL_REPO = "openbmb/VoxCPM2"
+
+# ── 모델 컨테이너 (lazy) ───────────────────────────────────────────────
+_model    = None
+_model_sr = None   # sample_rate (모델 로드 시 확정)
+
+
+def _load_model():
+    global _model, _model_sr
+    if _model is not None:
+        return
+    from voxcpm import VoxCPM
+    print(f"[voxcpm_server] 모델 로딩 ({MODEL_REPO})...")
+    t0 = time.time()
+    _model = VoxCPM.from_pretrained(MODEL_REPO, load_denoiser=False)
+    _model_sr = _model.tts_model.sample_rate
+    print(f"[voxcpm_server] 로드 완료 ({time.time() - t0:.1f}s), SR={_model_sr}")
+
+
+def _unload_model():
+    global _model, _model_sr
+    if _model is not None:
+        del _model
+        _model = None
+        _model_sr = None
+        torch.cuda.empty_cache()
+        print("[voxcpm_server] 모델 언로드 완료.")
+
+
+app = FastAPI(
+    title="VoxCPM2 server",
+    version="1.0.0",
+    description="VoxCPM2 controllable TTS / cloning 서버 (port 8003)",
+)
+
+
+# ── 스키마 ────────────────────────────────────────────────────────────
+
+class GenerateRequest(BaseModel):
+    text: str
+    # voice_clone 전용 (없으면 voice_design)
+    reference_wav_path: Optional[str] = None
+    # 생성 파라미터
+    cfg_value: float = 2.5
+    inference_timesteps: int = 32
+    seed: Optional[int] = None
+    out_path: Optional[str] = None
+
+
+class GenerateResponse(BaseModel):
+    audio_path: str
+    sample_rate: int
+    duration_seconds: float
+    elapsed_seconds: float
+    mode: str
+
+
+# ── 헬퍼 ─────────────────────────────────────────────────────────────
+
+def _resolve_out_path(out_path: Optional[str]) -> Path:
+    if out_path:
+        p = Path(out_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        return p
+    tmp_dir = _ROOT / "webui" / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(suffix=".wav", dir=str(tmp_dir))
+    import os; os.close(fd)
+    return Path(tmp)
+
+
+# ── 엔드포인트 ────────────────────────────────────────────────────────
+
+@app.get("/status")
+def status() -> dict:
+    vram = None
+    if torch.cuda.is_available():
+        vram = {
+            "allocated_gb": round(torch.cuda.memory_allocated() / 1e9, 2),
+            "reserved_gb":  round(torch.cuda.memory_reserved()  / 1e9, 2),
+        }
+    return {
+        "ok":           True,
+        "model_loaded": _model is not None,
+        "model_repo":   MODEL_REPO,
+        "sample_rate":  _model_sr,
+        "vram":         vram,
+    }
+
+
+@app.post("/load")
+def load() -> dict:
+    if _model is not None:
+        return {"ok": True, "message": "이미 로드됨."}
+    try:
+        _load_model()
+    except Exception as e:
+        raise HTTPException(500, f"모델 로드 실패: {e}")
+    return {"ok": True, "message": "로드 완료.", "sample_rate": _model_sr}
+
+
+@app.post("/unload")
+def unload() -> dict:
+    _unload_model()
+    return {"ok": True, "message": "언로드 완료."}
+
+
+@app.post("/generate", response_model=GenerateResponse)
+def generate(req: GenerateRequest) -> GenerateResponse:
+    if _model is None:
+        raise HTTPException(503, "모델이 로드되지 않았습니다. POST /load 를 먼저 호출하세요.")
+
+    if req.reference_wav_path and not Path(req.reference_wav_path).exists():
+        raise HTTPException(404, f"reference_wav_path 파일 없음: {req.reference_wav_path}")
+
+    mode = "voice_clone" if req.reference_wav_path else "voice_design"
+
+    if req.seed is not None:
+        torch.manual_seed(req.seed)
+
+    out_path = _resolve_out_path(req.out_path)
+
+    t0 = time.time()
+    try:
+        if req.reference_wav_path:
+            wav = _model.generate(
+                text=req.text,
+                reference_wav_path=req.reference_wav_path,
+                cfg_value=req.cfg_value,
+                inference_timesteps=req.inference_timesteps,
+            )
+        else:
+            # reference 없이 description-only 생성
+            wav = _model.generate(
+                text=req.text,
+                cfg_value=req.cfg_value,
+                inference_timesteps=req.inference_timesteps,
+            )
+    except Exception as e:
+        raise HTTPException(500, f"생성 실패: {e}")
+
+    elapsed = time.time() - t0
+    sf.write(str(out_path), wav, _model_sr)
+    duration = len(wav) / _model_sr
+
+    return GenerateResponse(
+        audio_path=str(out_path),
+        sample_rate=int(_model_sr),
+        duration_seconds=round(duration, 3),
+        elapsed_seconds=round(elapsed, 3),
+        mode=mode,
+    )

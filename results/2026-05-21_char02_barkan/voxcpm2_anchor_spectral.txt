@@ -1,0 +1,14 @@
+  [  1/4] anchor_voxcpm2_v1.wav
+  [  2/4] anchor_voxcpm2_v1_seed1234.wav
+  [  3/4] anchor_voxcpm2_v1_seed2026.wav
+  [  4/4] anchor_voxcpm2_v1_seed42.wav
+[info] measuring 4 files...
+
+file                                                         |    sr | duration_s | hf_ratio_pct | hf_flatness | frac_lowcrest_pct | median_crest | min_crest | peak_amp | hard_clip_samples
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+anchor_voxcpm2_v1.wav                                        | 48000 |      4.32 |       0.4077 |      0.0131 |            13.95 |        2.633 |     1.656 | 0.996277 |                 0
+anchor_voxcpm2_v1_seed1234.wav                               | 48000 |      5.12 |       0.4921 |      0.0185 |            20.59 |        2.496 |       1.0 | 0.996216 |                 0
+anchor_voxcpm2_v1_seed2026.wav                               | 48000 |       4.0 |       1.5155 |      0.0197 |             1.35 |        2.841 |      1.87 | 0.639923 |                 0
+anchor_voxcpm2_v1_seed42.wav                                 | 48000 |      4.16 |       0.1585 |      0.0114 |            13.58 |        2.799 |     1.716 | 0.918549 |                 0
+
+[csv] wrote results/2026-05-21_char02_barkan/voxcpm2_anchor_spectral.csv

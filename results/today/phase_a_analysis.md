@@ -43,6 +43,14 @@
 
 ## 3. 음향 측정 결과 (사용자 측정)
 
+> **확장 분석**: noise floor + dynamic range + effective bits 까지 포함한 정량 분석은 [`phaseA_noisefloor_dynamicrange_analysis.md`](./phaseA_noisefloor_dynamicrange_analysis.md) 참조. 본 섹션의 Peak/RMS/Crest 외에 다음 추가 발견:
+> - **VoxCPM2 happy_v2_max_deterministic: DR 18.9 dB / Crest 1.75 / NF Count 53** — AM 라디오 수준 DR, 사각파에 근접한 벽돌 파형, pause 가 사실상 소멸.
+> - **VoxCPM2 hot 파일 = Effective Bits 15.0 / Headroom 0.03~0.11 dB** — 16bit 풀활용이지만 후처리(normalize, EQ) 시 즉시 클리핑.
+> - **OmniVoice = silence 명확** (-∞ RMS Trough, NF Count 2,400~4,400) — 자연 호흡·쉼이 실제로 존재.
+> - **Qwen3-TTS = 모든 음향 지표 건강 범위** (DR 40~93 dB, Crest 4.8~7.9, Headroom 1.76~4.47 dB).
+>
+> 측정 도구: `scripts/analyze_acoustic.sh` (Phase B 산출물에도 동일 파이프라인 적용 가능).
+
 ### 3.1 도구별 종합
 
 | 엔진 | Peak 범위 (dBFS) | RMS 범위 (dBFS) | Crest Factor | 특징 |

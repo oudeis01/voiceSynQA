@@ -8,13 +8,14 @@ conda env: qwen3-tts
   - attn_implementation='sdpa' (flash_attn 빌드 미스매치 회피, 사용자 fix)
 
 사용:
-  python scripts/anchor_qwen3tts.py                              # 기본
+  python scripts/anchor_qwen3tts.py                                         # 기본 (base_instruct)
   python scripts/anchor_qwen3tts.py --seed 42
   python scripts/anchor_qwen3tts.py --dialogue happy_v1
-  python scripts/anchor_qwen3tts.py --emotion happy              # base_instruct 에 happy modifier append
-  python scripts/anchor_qwen3tts.py --instruct "..."             # instruct 직접 override
-  python scripts/anchor_qwen3tts.py --temperature 0.7 --top-k 20  # max-deterministic 설정
-  python scripts/anchor_qwen3tts.py --list
+  python scripts/anchor_qwen3tts.py --emotion happy                         # base_instruct + happy modifier
+  python scripts/anchor_qwen3tts.py --instruct "..."                        # instruct 직접 override
+  python scripts/anchor_qwen3tts.py --instruct-key anchor_instruct_backgroundinfo  # YAML 내 다른 instruct 키 사용
+  python scripts/anchor_qwen3tts.py --temperature 0.7 --top-k 20            # max-deterministic 설정
+  python scripts/anchor_qwen3tts.py --list                                  # dialogue 키 + instruct 키 목록
 
 모델: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign (bf16, sdpa)
 합성 텍스트 언어는 한국어 고정. instruct 언어는 YAML 의 base_instruct_language 참조 (현재 Chinese).
@@ -42,6 +43,8 @@ def main() -> int:
     ap.add_argument("--emotion", default=None,
                     help="emotion_modifier 적용 (neutral/calm/happy/angry). 기본: None")
     ap.add_argument("--instruct", default=None, help="instruct 직접 override (base + modifier 무시)")
+    ap.add_argument("--instruct-key", default=None, dest="instruct_key",
+                    help="YAML tools.qwen3tts.voice_design 내 instruct 키 (예: anchor_instruct_backgroundinfo). --instruct 보다 우선.")
     ap.add_argument("--text", default=None, help="dialogue 직접 override")
     ap.add_argument("--seed", type=int, default=None, help="torch 시드 (미지정 시 랜덤)")
     ap.add_argument("--temperature", type=float, default=0.9, help="generation temperature (기본 0.9, max-det 0.7)")
@@ -63,13 +66,31 @@ def main() -> int:
             print(f"  {k:14s}  {preview}")
         print()
         vd = persona["tools"]["qwen3tts"]["voice_design"]
-        print(f"[qwen3tts] base_instruct ({vd['base_instruct_language']}):")
+        print(f"[qwen3tts] base_instruct ({vd.get('base_instruct_language','?')}):")
         print(f"  {vd['base_instruct']!r}")
         print()
+        # instruct 키 목록 (anchor_instruct_* 포함)
+        instruct_keys = [k for k in vd if (k.startswith("base_instruct") or k.startswith("anchor_instruct")) and not k.endswith("_language")]
+        if len(instruct_keys) > 1:
+            print("[qwen3tts] available --instruct-key values:")
+            for k in instruct_keys:
+                val = str(vd[k]).splitlines()[0][:80]
+                print(f"  {k:40s}  {val!r}")
+            print()
         print("[qwen3tts] emotion modifiers:")
         for emo, mod in vd["emotion_modifiers"].items():
             print(f"  {emo:8s}  {mod!r}")
         return 0
+
+    # --instruct-key: YAML 내 다른 instruct 키를 --instruct 로 승격
+    if args.instruct_key is not None:
+        vd = persona["tools"]["qwen3tts"]["voice_design"]
+        if args.instruct_key not in vd:
+            avail = [k for k in vd if (k.startswith("base_instruct") or k.startswith("anchor_instruct")) and not k.endswith("_language")]
+            print(f"[error] --instruct-key '{args.instruct_key}' not found in tools.qwen3tts.voice_design", file=sys.stderr)
+            print(f"  available: {avail}", file=sys.stderr)
+            return 2
+        args.instruct = str(vd[args.instruct_key]).strip()
 
     # dialogue + instruct 결정
     if args.text is not None:
@@ -94,7 +115,11 @@ def main() -> int:
         dialogue_key_tag = args.dialogue
 
     emotion_tag = args.emotion or "none"
-    tag = f"{dialogue_key_tag}_{emotion_tag}"
+    # instruct_key 사용 시 파일명에 키 이름 포함 (방향 A/B 구분)
+    if args.instruct_key:
+        tag = f"{dialogue_key_tag}_{emotion_tag}_{args.instruct_key}"
+    else:
+        tag = f"{dialogue_key_tag}_{emotion_tag}"
     seed = decide_seed(args.seed)
     out_path = autoname(args.out, TOOL, tag, seed)
 

@@ -1,0 +1,186 @@
+"""
+qwen3tts_server.py -- Qwen3-TTS REST 서버
+실행 환경: qwen3-tts
+포트: 8002
+
+모드:
+  voice_design 전용 (anchor 클로닝 없음)
+
+엔드포인트:
+  GET  /status       -- 서버/모델 상태
+  POST /load         -- 모델 VRAM 로드 (lazy)
+  POST /unload       -- VRAM 해제
+  POST /generate     -- 음성 생성
+
+실행:
+  conda run -n qwen3-tts uvicorn webui.servers.qwen3tts_server:app \\
+      --host 0.0.0.0 --port 8002
+또는: bash webui/start_servers.sh qwen3tts
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Optional
+
+_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+
+import soundfile as sf
+import torch
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+# ── 상수 ──────────────────────────────────────────────────────────────
+MODEL_ID  = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+DEVICE    = "cuda:0" if torch.cuda.is_available() else "cpu"
+DTYPE     = torch.bfloat16
+
+# ── 모델 컨테이너 (lazy) ───────────────────────────────────────────────
+_model = None
+
+
+def _load_model():
+    global _model
+    if _model is not None:
+        return
+    from qwen_tts import Qwen3TTSModel
+    print(f"[qwen3tts_server] 모델 로딩 ({MODEL_ID})...")
+    t0 = time.time()
+    _model = Qwen3TTSModel.from_pretrained(
+        MODEL_ID,
+        device_map=DEVICE,
+        dtype=DTYPE,
+        attn_implementation="sdpa",
+    )
+    print(f"[qwen3tts_server] 로드 완료 ({time.time() - t0:.1f}s)")
+
+
+def _unload_model():
+    global _model
+    if _model is not None:
+        del _model
+        _model = None
+        torch.cuda.empty_cache()
+        print("[qwen3tts_server] 모델 언로드 완료.")
+
+
+app = FastAPI(
+    title="Qwen3-TTS server",
+    version="1.0.0",
+    description="Qwen3-TTS VoiceDesign 생성 서버 (port 8002)",
+)
+
+
+# ── 스키마 ────────────────────────────────────────────────────────────
+
+class GenerateRequest(BaseModel):
+    text: str
+    instruct: str = ""
+    language: str = "Korean"
+    seed: Optional[int] = None
+    temperature: float = 0.9
+    top_k: int = 50
+    top_p: float = 1.0
+    max_new_tokens: int = 2048
+    out_path: Optional[str] = None
+
+
+class GenerateResponse(BaseModel):
+    audio_path: str
+    sample_rate: int
+    duration_seconds: float
+    elapsed_seconds: float
+    mode: str = "voice_design"
+
+
+# ── 헬퍼 ─────────────────────────────────────────────────────────────
+
+def _resolve_out_path(out_path: Optional[str]) -> Path:
+    if out_path:
+        p = Path(out_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        return p
+    tmp_dir = _ROOT / "webui" / "tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(suffix=".wav", dir=str(tmp_dir))
+    import os; os.close(fd)
+    return Path(tmp)
+
+
+# ── 엔드포인트 ────────────────────────────────────────────────────────
+
+@app.get("/status")
+def status() -> dict:
+    vram = None
+    if torch.cuda.is_available():
+        vram = {
+            "allocated_gb": round(torch.cuda.memory_allocated() / 1e9, 2),
+            "reserved_gb":  round(torch.cuda.memory_reserved()  / 1e9, 2),
+        }
+    return {
+        "ok":           True,
+        "model_loaded": _model is not None,
+        "model_id":     MODEL_ID,
+        "device":       DEVICE,
+        "vram":         vram,
+    }
+
+
+@app.post("/load")
+def load() -> dict:
+    if _model is not None:
+        return {"ok": True, "message": "이미 로드됨."}
+    try:
+        _load_model()
+    except Exception as e:
+        raise HTTPException(500, f"모델 로드 실패: {e}")
+    return {"ok": True, "message": "로드 완료."}
+
+
+@app.post("/unload")
+def unload() -> dict:
+    _unload_model()
+    return {"ok": True, "message": "언로드 완료."}
+
+
+@app.post("/generate", response_model=GenerateResponse)
+def generate(req: GenerateRequest) -> GenerateResponse:
+    if _model is None:
+        raise HTTPException(503, "모델이 로드되지 않았습니다. POST /load 를 먼저 호출하세요.")
+
+    if req.seed is not None:
+        torch.manual_seed(req.seed)
+
+    out_path = _resolve_out_path(req.out_path)
+
+    t0 = time.time()
+    try:
+        wavs, sr = _model.generate_voice_design(
+            text=req.text,
+            language=req.language,
+            instruct=req.instruct,
+            max_new_tokens=req.max_new_tokens,
+            do_sample=True,
+            top_k=req.top_k,
+            top_p=req.top_p,
+            temperature=req.temperature,
+        )
+    except Exception as e:
+        raise HTTPException(500, f"생성 실패: {e}")
+
+    elapsed = time.time() - t0
+    wav = wavs[0]   # numpy array
+    sf.write(str(out_path), wav, sr)
+    duration = len(wav) / sr
+
+    return GenerateResponse(
+        audio_path=str(out_path),
+        sample_rate=int(sr),
+        duration_seconds=round(duration, 3),
+        elapsed_seconds=round(elapsed, 3),
+    )

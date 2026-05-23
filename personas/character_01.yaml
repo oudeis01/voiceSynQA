@@ -65,7 +65,7 @@ dialogues:
   calm_v2:    "…괜찮아. 천천히 말해도 돼. 듣고 있을게."
   happy_v1:   "와아! 진짜?! 나 평생 못 잊을 거야! 너무 좋아!"
   happy_v2:   "와아아 봤어 봤어?! 방금 그거! 진짜 멋졌어!"
-  angry_v1:   "장난해?! 나 진짜 화났단 말이야! 사과 안 하면 안 봐줘!"
+  angry_v1:   "장난해? 나 진짜 화났단 말이야. 사과 안 하면 안 봐줘!"
   angry_v2:   "그건 너무하잖아! 어떻게 그래?!"
 
 # 합성 인덱스 (감정 → variants)
@@ -77,7 +77,11 @@ phase_targets:
   #   - Qwen3-TTS: 4×2×2 = 16
   #   - OmniVoice: 4×2×1 = 8 (qsetting default == max_deterministic, num_step=32 권장 최대)
   # phase A total = 40 wav (실행 완료 2026-05-17, results/today/phase_a_analysis.md 참조)
-  # phase B 1-set = 4 × 2 = 8 wav per tool, total = 24 wav (default quality only)
+  # phase B: 도구별 (감정 4 × variant 2 × qsetting N) — yaml 의 quality_settings 모두 동적 순회
+  #   - VoxCPM2: 4×2×2 = 16
+  #   - Qwen3-TTS: 4×2×2 = 16
+  #   - OmniVoice: 4×2×2 = 16 (현재 default==max_deterministic, num_step=100. 사용자가 yaml 변경 시 자동 반영)
+  # phase B total = 48 wav
 
 # ============================================================================
 # 도구별 instruction / modifier / FINAL anchor / 품질 파라미터
@@ -188,6 +192,60 @@ tools:
       - "마침표 호흡 없음 — 문장 단위 쉼이 거의 없이 이어 발화 (whisper 시에만 자연스러움)"
       - "whisper 카테고리는 ASMR 품질 좋음. 별도 활용 전략은 추후 검토."
       - "리턴이 tensor → torchaudio.save 필수 (soundfile은 0 duration 기록)"
+    # ────────────────────────────────────────────────────────────────────────
+    # OmniVoice 수동 iteration 확정 텍스트 + 파라미터 (SSoT).
+    # dialogues: 블록의 semantic content 위에 prosody encoding 레이어 추가.
+    # instruct "very low pitch" = 고음역 피치 스플리팅 억제 수단.
+    # ────────────────────────────────────────────────────────────────────────
+    omnivoice_text_variants:
+      neutral_v2:
+        text: "오늘 점심 뭐 먹지?! 매점에 새 메뉴 나왔다는데..."
+        instruct: "female, teenager, high pitch"
+        speed: 1.5
+        num_step: 64
+        guidance_scale: 4.0
+        note: "살짝 흥분된 neutral. 속도 빠르게."
+      calm_v1:
+        text: "잠깐만! 지금 그거… 진짜 위험할 수도 있어. 다시 생각해 보자......"
+        instruct: "female, teenager, high pitch"
+        speed: 1.0
+        num_step: 64
+        guidance_scale: 4.0
+      calm_v2:
+        text: "...괜찮아... 천천히 말해도 돼. 듣고 있을게..."
+        instruct: "female, teenager, high pitch"
+        speed: 1.0
+        num_step: 64
+        guidance_scale: 2.5
+        note: "부드러운 calm. cfg 낮춰 자연도 우선."
+      happy_v1:
+        text: "와아~ 진짜?! 나 평생 못 잊을 거야! 너무 좋아!"
+        instruct: "female, teenager, high pitch"
+        speed: 1.1
+        num_step: 64
+        guidance_scale: 4.0
+        note: "! → 피치 갈라짐 발생 (light soprano 한계). SIM 0.717."
+      happy_v2:
+        text: "와아아~ 봤어 봤어? 방금 그거! 진짜 멋졌어!"
+        instruct: "female, teenager, high pitch"
+        speed: 1.1
+        num_step: 64
+        guidance_scale: 4.0
+        note: "동일 피치 갈라짐 문제. SIM 0.575 — 아티팩트로 embedding 급락."
+      angry_v1:
+        text: "[dissatisfaction-hnn] 장난해? 나 진짜 화났단 말이야. 사과 안 하면 안 봐줘!"
+        instruct: "very low pitch"
+        speed: 1.0
+        num_step: 64
+        guidance_scale: 2.5
+        note: "base instruct를 very low pitch 단독으로 교체 → 피치 anchor. identity 유지."
+      angry_v2:
+        text: "[question-en] 그건 너무하잖아... 어떻게 그래..."
+        instruct: "very low pitch"
+        speed: 1.0
+        num_step: 64
+        guidance_scale: 4.0
+        note: "! 완전 제거 (피치 스파이크 주범). [question-en]+... 로 prosody 재인코딩."
 
 # ============================================================================
 # 정책
@@ -209,8 +267,8 @@ file_naming:
   anchor_transcript: "samples/today/anchor_{tool}_transcript.txt"
   # Phase A: 도구 × 감정 × variant × quality_setting
   phase_a: "samples/today/phaseA_{tool}_{char_prefix}_{emotion}_{variant}_{qsetting}.wav"
-  # Phase B: 도구 × 감정 × variant (quality default만)
-  phase_b: "samples/today/phaseB_{tool}_{char_prefix}_{emotion}_{variant}.wav"
+  # Phase B: 도구 × 감정 × variant × quality_setting (yaml 정의 qsetting 모두 동적 순회)
+  phase_b: "samples/today/phaseB_{tool}_{char_prefix}_{emotion}_{variant}_{qsetting}.wav"
   metadata_suffix: ".json"
   tools: [voxcpm2, qwen3tts, omnivoice]
   emotions: [neutral, calm, happy, angry]
