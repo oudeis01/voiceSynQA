@@ -1,8 +1,8 @@
 """
-metadata.py -- JSON schema v2.0 빌더
-모든 WAV 파일의 companion JSON 생성 표준화.
+metadata.py -- JSON schema v2.0 builder
+Standardizes companion JSON generation for all WAV files.
 
-참조: tools/metadata_schema.md
+Reference: tools/metadata_schema.md
 """
 
 import hashlib
@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import Optional
 
 
-# ── 유틸 ──────────────────────────────────────────────────────────────
+# ── utilities ─────────────────────────────────────────────────────────
 
 def sha256_file(path: str | Path, prefix_len: int = 16) -> str:
-    """파일 SHA256 계산. prefix_len 자만 반환 (기본 16자)."""
+    """Calculate file SHA256. Returns only the first prefix_len characters (default 16)."""
     h = hashlib.sha256()
     with open(path, "rb") as f:
         while chunk := f.read(65536):
@@ -27,7 +27,7 @@ def now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S")
 
 
-# ── 기본 메타데이터 ────────────────────────────────────────────────────
+# ── base metadata ────────────────────────────────────────────────────
 
 def build_base(
     *,
@@ -47,9 +47,9 @@ def build_base(
     extra_gen_params: Optional[dict] = None,
 ) -> dict:
     """
-    기본 메타데이터 딕셔너리 생성.
-    도구별 추가 파라미터는 extra_gen_params 에 전달.
-    블록(model_pin, anchor_ref, qa, timer)은 별도 함수로 추가.
+    Generate base metadata dictionary.
+    Tool-specific additional parameters are passed via extra_gen_params.
+    Blocks (model_pin, anchor_ref, qa, timer) are added via separate functions.
     """
     meta: dict = {
         "schema_version": "2.0",
@@ -73,7 +73,7 @@ def build_base(
     return meta
 
 
-# ── 블록 추가 함수들 ───────────────────────────────────────────────────
+# ── block addition functions ───────────────────────────────────────────────
 
 def add_model_pin(
     meta: dict,
@@ -85,8 +85,8 @@ def add_model_pin(
     tool_package_version: str,
 ) -> dict:
     """
-    model_pin 블록 추가.
-    checkpoint_path: 핵심 가중치 파일 (*.bin 또는 첫 번째 *.safetensors).
+    Add model_pin block.
+    checkpoint_path: core weight file (*.bin or first *.safetensors).
     """
     meta["model_pin"] = {
         "model_id": model_id,

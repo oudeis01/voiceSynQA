@@ -1,35 +1,35 @@
 #!/usr/bin/env python3
 """Speaker similarity evaluation script.
 
---ref 개수에 따라 세 가지 모드 자동 분기:
-  0개 (all-pairs):    모든 입력 파일 균등 비교 → N×N 쌍별 리스트
-  1개 (anchor):       anchor vs 각 target → 점수 내림차순 리스트
-  2개+ (multi-anchor): 각 anchor vs 각 target → M×N 매트릭스
+Automatically branches into three modes based on --ref count:
+   0 (all-pairs):    All input files evenly compared → N×N pair list
+   1 (anchor):       anchor vs each target → descending score list
+   2+ (multi-anchor): each anchor vs each target → M×N matrix
 
-모델:
-  speechbrain  speechbrain/spkrec-ecapa-voxceleb  (ECAPA-TDNN, 기본값, CUDA 정상)
-  ecapa2       Jenthe/ECAPA2  (TorchScript, ρ=0.73, ★ CPU only — 첫 실행 수분 소요)
-  both         두 모델 병렬 (ecapa2 포함 시 첫 실행 매우 느림)
+Models:
+   speechbrain  speechbrain/spkrec-ecapa-voxceleb  (ECAPA-TDNN, default, CUDA works)
+   ecapa2       Jenthe/ECAPA2  (TorchScript, ρ=0.73, ★ CPU only — first run takes minutes)
+   both         Two models in parallel (very slow first run if ecapa2 included)
 
 conda env: omnivoice
 
-사용 예:
-  # anchor 모드
-  python scripts/speaker_sim.py \\
-    --ref samples/2026-05-21_char02_barkan/anchor_qwen3tts_FINAL.wav \\
-    --files "samples/2026-05-21_char02_barkan/phaseB_omnivoice*.wav" \\
-    --model both --threshold 0.80
+Usage examples:
+   # anchor mode
+   python scripts/speaker_sim.py \\
+     --ref samples/2026-05-21_char02_barkan/anchor_qwen3tts_FINAL.wav \\
+     --files "samples/2026-05-21_char02_barkan/phaseB_omnivoice*.wav" \\
+     --model both --threshold 0.80
 
-  # multi-anchor 모드
-  python scripts/speaker_sim.py \\
-    --ref samples/.../anchor_r2_A.wav \\
-    --ref samples/.../anchor_r2_B.wav \\
-    --files "samples/.../*.wav" --model ecapa2
+   # multi-anchor mode
+   python scripts/speaker_sim.py \\
+     --ref samples/.../anchor_r2_A.wav \\
+     --ref samples/.../anchor_r2_B.wav \\
+     --files "samples/.../*.wav" --model ecapa2
 
-  # all-pairs 모드
-  python scripts/speaker_sim.py \\
-    --files "samples/2026-05-21_char02_barkan/*.wav" \\
-    --model ecapa2 --out results/sim_allpairs.csv
+   # all-pairs mode
+   python scripts/speaker_sim.py \\
+     --files "samples/2026-05-21_char02_barkan/*.wav" \\
+     --model ecapa2 --out results/sim_allpairs.csv
 """
 from __future__ import annotations
 

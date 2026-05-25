@@ -1,21 +1,21 @@
 """
-qwen3tts_server.py -- Qwen3-TTS REST 서버
-실행 환경: qwen3-tts
-포트: 8002
+qwen3tts_server.py -- Qwen3-TTS REST server
+Environment: qwen3-tts
+Port: 8002
 
-모드:
-  voice_design 전용 (anchor 클로닝 없음)
+Modes:
+  voice_design only (no anchor cloning)
 
-엔드포인트:
-  GET  /status       -- 서버/모델 상태
-  POST /load         -- 모델 VRAM 로드 (lazy)
-  POST /unload       -- VRAM 해제
-  POST /generate     -- 음성 생성
+Endpoints:
+  GET  /status       -- server/model status
+  POST /load         -- load model into VRAM (lazy)
+  POST /unload       -- unload from VRAM
+  POST /generate     -- generate speech
 
-실행:
+Usage:
   conda run -n qwen3-tts uvicorn webui.servers.qwen3tts_server:app \\
       --host 0.0.0.0 --port 8002
-또는: bash webui/start_servers.sh qwen3tts
+or:   bash webui/start_servers.sh qwen3tts
 """
 
 from __future__ import annotations
@@ -35,12 +35,12 @@ import torch
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-# ── 상수 ──────────────────────────────────────────────────────────────
+# ── constants ──────────────────────────────────────────────────────────
 MODEL_ID  = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
 DEVICE    = "cuda:0" if torch.cuda.is_available() else "cpu"
 DTYPE     = torch.bfloat16
 
-# ── 모델 컨테이너 (lazy) ───────────────────────────────────────────────
+# ── model container (lazy) ─────────────────────────────────────────────
 _model = None
 
 
@@ -76,7 +76,7 @@ app = FastAPI(
 )
 
 
-# ── 스키마 ────────────────────────────────────────────────────────────
+# ── schema ────────────────────────────────────────────────────────────
 
 class GenerateRequest(BaseModel):
     text: str
@@ -98,7 +98,7 @@ class GenerateResponse(BaseModel):
     mode: str = "voice_design"
 
 
-# ── 헬퍼 ─────────────────────────────────────────────────────────────
+# ── helpers ───────────────────────────────────────────────────────────
 
 def _resolve_out_path(out_path: Optional[str]) -> Path:
     if out_path:
@@ -112,7 +112,7 @@ def _resolve_out_path(out_path: Optional[str]) -> Path:
     return Path(tmp)
 
 
-# ── 엔드포인트 ────────────────────────────────────────────────────────
+# ── endpoints ─────────────────────────────────────────────────────────
 
 @app.get("/status")
 def status() -> dict:

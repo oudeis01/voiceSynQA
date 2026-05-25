@@ -1,12 +1,12 @@
 """
-client.py -- WebUI 서버 HTTP 클라이언트 헬퍼
-Gradio 프론트엔드 및 기타 클라이언트에서 사용.
+client.py -- WebUI server HTTP client helper
+Used by Gradio frontend and other clients.
 
-포트 맵:
-  omnivoice  8001
-  qwen3tts   8002
-  voxcpm     8003
-  qa         8004
+Port map:
+   omnivoice  8001
+   qwen3tts   8002
+   voxcpm     8003
+   qa         8004
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 import requests
 from typing import Any, Optional
 
-# ── 포트 설정 ──────────────────────────────────────────────────────────
+# ── port configuration ─────────────────────────────────────────────────────
 
 _PORTS: dict[str, int] = {
     "omnivoice": 8001,
@@ -30,11 +30,11 @@ _STATUS_TIMEOUT  = 5    # 상태 확인용
 
 def base_url(service: str) -> str:
     if service not in _PORTS:
-        raise ValueError(f"알 수 없는 서비스: {service}. 허용: {list(_PORTS)}")
+        raise ValueError(f"Unknown service: {service}. Allowed: {list(_PORTS)}")
     return f"{_HOST}:{_PORTS[service]}"
 
 
-# ── 공통 내부 헬퍼 ─────────────────────────────────────────────────────
+# ── common internal helpers ─────────────────────────────────────────────
 
 def _get(url: str, timeout: int = _STATUS_TIMEOUT) -> dict:
     resp = requests.get(url, timeout=timeout)
@@ -48,10 +48,10 @@ def _post(url: str, payload: dict, timeout: int = _DEFAULT_TIMEOUT) -> dict:
     return resp.json()
 
 
-# ── 헬스 체크 ─────────────────────────────────────────────────────────
+# ── health check ─────────────────────────────────────────────────────
 
 def health(service: str) -> dict:
-    """단일 서비스 상태 확인."""
+    """Check single service status."""
     try:
         return _get(f"{base_url(service)}/status")
     except Exception as e:
@@ -59,7 +59,7 @@ def health(service: str) -> dict:
 
 
 def all_health() -> dict[str, dict]:
-    """모든 서비스 상태 일괄 확인."""
+    """Bulk check status of all services."""
     return {svc: health(svc) for svc in _PORTS}
 
 
@@ -69,7 +69,7 @@ def is_alive(service: str) -> bool:
     return result.get("ok", False)
 
 
-# ── QA 서버 ───────────────────────────────────────────────────────────
+# ── QA server ───────────────────────────────────────────────────────
 
 def qa_wer(
     audio_path: str,
@@ -137,7 +137,7 @@ def qa_run_all(
     })
 
 
-# ── OmniVoice 서버 ────────────────────────────────────────────────────
+# ── OmniVoice server ────────────────────────────────────────────────
 
 def omnivoice_generate(
     text: str,
@@ -174,7 +174,7 @@ def omnivoice_unload() -> dict:
     return _post(f"{base_url('omnivoice')}/unload", {})
 
 
-# ── Qwen3-TTS 서버 ────────────────────────────────────────────────────
+# ── Qwen3-TTS server ────────────────────────────────────────────────
 
 def qwen3tts_generate(
     text: str,

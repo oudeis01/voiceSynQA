@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-"""Phase B' Tier 4 — plosive / pop noise 검출 (마이크 입김 부딪힘 signature).
+"""Phase B' Tier 4 — plosive / pop noise detection (mic plosive impact signature).
 
-배경: 사용자 청취 발견 — OmniVoice happy 합성 전반에 레코딩 팝노이즈.
-가설: 학습데이터에 close-mic'd plosive artifact 가 포함된 happy 군 분포 → 모델이 emotion prior 와 함께 acoustic artifact 도 재생산.
-검증 대상: 도구별 × emotion 별 × norm 조건별 plosive 발생률.
+Background: User listening discovery — OmniVoice happy synthesis overall contains recording pop noise.
+Hypothesis: Training data includes close-mic'd plosive artifacts in the happy distribution → model reproduces acoustic artifacts along with emotion priors.
+Verification target: Tool × emotion × norm condition plosive occurrence rate.
 
-Plosive 신호 특성:
-  - Sub-bass burst (50-300 Hz 강한 attack)
-  - 짧은 attack (< 50ms) + 다소 긴 decay (50-200ms)
-  - LF/HF ratio: plosive 시점에 LF 가 압도적
-  - 종종 phoneme onset 직전 (특히 /p/, /b/, /pʰ/ 인근)
+Plosive signal characteristics:
+   - Sub-bass burst (strong 50-300 Hz attack)
+   - Short attack (< 50ms) + relatively long decay (50-200ms)
+   - LF/HF ratio: LF dominates at plosive points
+   - Often immediately before phoneme onset (especially /p/, /b/, /pʰ/ vicinity)
 
-알고리즘:
-  1. STFT (50ms 윈도우, 10ms hop)
-  2. LF band (50-300 Hz) 평균 에너지 trajectory
-  3. broadband (50-8000 Hz) 평균 에너지 trajectory
-  4. LF-only energy = LF / (broadband + eps) — plosive 시점에 1에 가까움
-  5. LF energy ratio = LF / (LF의 trajectory median) — 시간상 burst 검출
-  6. 후보 = (LF burst > burst_threshold) AND (LF dominance > dominance_threshold)
-  7. 인접 후보 프레임 그룹 → plosive event
+Algorithm:
+   1. STFT (50ms window, 10ms hop)
+   2. LF band (50-300 Hz) average energy trajectory
+   3. Broadband (50-8000 Hz) average energy trajectory
+   4. LF-only energy = LF / (broadband + eps) — approaches 1 at plosive points
+   5. LF energy ratio = LF / (LF trajectory median) — temporal burst detection
+   6. Candidates = (LF burst > burst_threshold) AND (LF dominance > dominance_threshold)
+   7. Group adjacent candidate frames → plosive event
 
-출력:
-  - 파일별 plosive event 목록 (t_start, t_peak, t_end, lf_peak_ratio, lf_dominance_peak)
-  - 도구별 × emotion 별 집계 (event/file, mean peak ratio)
+Output:
+   - Per-file plosive event list (t_start, t_peak, t_end, lf_peak_ratio, lf_dominance_peak)
+   - Tool × emotion aggregation (event/file, mean peak ratio)
 
-사용:
-  python scripts/detect_plosive.py                                            # samples/today
-  python scripts/detect_plosive.py --dir samples/2026-05-17_norm_experiment
-  python scripts/detect_plosive.py --pattern 'phaseB_omnivoice_*happy*.wav' --verbose
-  python scripts/detect_plosive.py --csv out.csv
+Usage:
+   python scripts/detect_plosive.py                                            # samples/today
+   python scripts/detect_plosive.py --dir samples/2026-05-17_norm_experiment
+   python scripts/detect_plosive.py --pattern 'phaseB_omnivoice_*happy*.wav' --verbose
+   python scripts/detect_plosive.py --csv out.csv
 """
 from __future__ import annotations
 

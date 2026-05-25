@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Phase B' 갈래 1 part 1 — spectral signature 측정.
+"""Phase B' Branch 1 part 1 — spectral signature measurement.
 
-사용자 가설 검증: anchor compound gain → 내부 클리핑 → output gain trim → distortion 잔재.
+User hypothesis verification: anchor compound gain → internal clipping → output gain trim → distortion remnants.
 
-측정 지표:
-- HF ratio: 6kHz 이상 band 에너지 / 전체 에너지 (broadband distortion signature)
-- HF spectral flatness: 6kHz 이상 spectrum 의 geometric/arithmetic mean (1 에 가까울수록 노이즈성)
-- Local crest distribution: 50ms window crest factor 분포 (lower tail = rectangular tendency)
-  - frac_lowcrest = (crest < 2.0 인 윈도우 비율)
-- Hard clip count: |x| >= 0.999 sample 수
+Measurement metrics:
+- HF ratio: energy of 6kHz+ band / total energy (broadband distortion signature)
+- HF spectral flatness: geometric/arithmetic mean of 6kHz+ spectrum (closer to 1 = more noise-like)
+- Local crest distribution: crest factor distribution in 50ms windows (lower tail = rectangular tendency)
+   - frac_lowcrest = ratio of windows with crest < 2.0
+- Hard clip count: number of samples where |x| >= 0.999
 
-사용:
-  python scripts/measure_spectral.py                                  # 기본: anchor + 48 phaseB (samples/today)
-  python scripts/measure_spectral.py --pattern 'anchor_*.wav'         # 앵커만
-  python scripts/measure_spectral.py --pattern 'phaseB_voxcpm2_*.wav' # 도구별
-  python scripts/measure_spectral.py --dir samples/2026-05-17_norm_experiment  # 다른 디렉토리
-  python scripts/measure_spectral.py --pattern '/abs/path/*.wav'      # 절대경로 glob
-  python scripts/measure_spectral.py --csv out.csv                    # CSV 저장
+Usage:
+   python scripts/measure_spectral.py                                  # default: anchor + 48 phaseB (samples/today)
+   python scripts/measure_spectral.py --pattern 'anchor_*.wav'         # anchors only
+   python scripts/measure_spectral.py --pattern 'phaseB_voxcpm2_*.wav' # per tool
+   python scripts/measure_spectral.py --dir samples/2026-05-17_norm_experiment  # other directory
+   python scripts/measure_spectral.py --pattern '/abs/path/*.wav'      # absolute path glob
+   python scripts/measure_spectral.py --csv out.csv                    # save CSV
 """
 from __future__ import annotations
 

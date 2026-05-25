@@ -1,12 +1,12 @@
 """
-server_manager.py -- WebUI 내 서버 프로세스 관리
+server_manager.py -- Server process management for WebUI
 
-WebUI(omnivoice env)에서 각 TTS 서버를 직접 기동/종료한다.
-터미널 없이 브라우저만으로 전체 서버 라이프사이클을 제어하기 위한 모듈.
+Directly starts/stops each TTS server within the WebUI (omnivoice env).
+Module for controlling the entire server lifecycle via browser only, without terminal.
 
-conda_base 자동 추론:
-  sys.executable = /conda_base/envs/omnivoice/bin/python
-  conda_base     = 4단계 상위 = /conda_base
+conda_base auto-inference:
+   sys.executable = /conda_base/envs/omnivoice/bin/python
+   conda_base     = 4 levels up = /conda_base
 """
 
 from __future__ import annotations
@@ -20,10 +20,10 @@ from typing import Optional
 
 _ROOT = Path(__file__).resolve().parent.parent.parent
 
-# conda base 자동 추론: .../miniconda3/envs/<env>/bin/python -> 4단계 상위
+# conda base auto-inference: .../miniconda3/envs/<env>/bin/python -> 4 levels up
 _CONDA_BASE = Path(sys.executable).parent.parent.parent.parent
 
-# 서비스 정의 (start_servers.sh 와 동일)
+# Service definition (same as start_servers.sh)
 SERVICES: dict[str, dict] = {
     "qa": {
         "env":    "voice_synth_QA",
@@ -56,10 +56,10 @@ SERVICES: dict[str, dict] = {
 }
 
 
-# ── 내부 헬퍼 ─────────────────────────────────────────────────────────
+# ── internal helpers ─────────────────────────────────────────────────────
 
 def _get_pid_by_port(port: int) -> Optional[int]:
-    """포트를 점유한 첫 번째 PID 반환. 없으면 None."""
+    """Returns the first PID occupying the port. Returns None if none."""
     try:
         result = subprocess.run(
             ["lsof", "-i", f":{port}", "-t"],
@@ -74,7 +74,7 @@ def _get_pid_by_port(port: int) -> Optional[int]:
 # ── 공개 API ──────────────────────────────────────────────────────────
 
 def is_running(name: str) -> bool:
-    """서비스가 현재 실행 중(포트 점유)인지 확인."""
+    """Check if service is currently running (port occupied)."""
     svc = SERVICES.get(name)
     return bool(svc and _get_pid_by_port(svc["port"]))
 
@@ -109,7 +109,7 @@ def start_svc(name: str) -> str:
             stdout=log_f, stderr=log_f,
             cwd=str(_ROOT),
             env=env,
-            start_new_session=True,  # 부모 종료 시에도 독립적으로 유지
+             start_new_session=True,  # maintains independence after parent termination
         )
 
     pid_file = log_dir / f"{name}.pid"

@@ -1,26 +1,26 @@
 """
-voxcpm_server.py -- VoxCPM2 REST 서버
-실행 환경: voxcpm_batch
-포트: 8003
+voxcpm_server.py -- VoxCPM2 REST server
+Environment: voxcpm_batch
+Port: 8003
 
-모드:
-  reference_wav_path 없음 → voice_design (description-only TTS)
-  reference_wav_path 있음 → voice_clone (controllable cloning)
+Modes:
+  no reference_wav_path   → voice_design (description-only TTS)
+  with reference_wav_path → voice_clone (controllable cloning)
 
-VoxCPM2 입력 형식:
+VoxCPM2 input format:
   text = description_text + "\n\n" + dialogue
-  description_text 로 음성 스타일을 제어 (anchor 없어도 동작).
+  description_text controls voice style (works without anchor).
 
-엔드포인트:
-  GET  /status       -- 서버/모델 상태
-  POST /load         -- 모델 VRAM 로드 (lazy)
-  POST /unload       -- VRAM 해제
-  POST /generate     -- 음성 생성
+Endpoints:
+  GET  /status       -- server/model status
+  POST /load         -- load model into VRAM (lazy)
+  POST /unload       -- unload from VRAM
+  POST /generate     -- generate speech
 
-실행:
+Usage:
   conda run -n voxcpm_batch uvicorn webui.servers.voxcpm_server:app \\
       --host 0.0.0.0 --port 8003
-또는: bash webui/start_servers.sh voxcpm
+or:   bash webui/start_servers.sh voxcpm
 """
 
 from __future__ import annotations
@@ -40,12 +40,12 @@ import torch
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-# ── 상수 ──────────────────────────────────────────────────────────────
+# ── constants ──────────────────────────────────────────────────────────
 MODEL_REPO = "openbmb/VoxCPM2"
 
-# ── 모델 컨테이너 (lazy) ───────────────────────────────────────────────
+# ── model container (lazy) ─────────────────────────────────────────────
 _model    = None
-_model_sr = None   # sample_rate (모델 로드 시 확정)
+_model_sr = None   # sample_rate (determined at model load time)
 
 
 def _load_model():
@@ -77,13 +77,13 @@ app = FastAPI(
 )
 
 
-# ── 스키마 ────────────────────────────────────────────────────────────
+# ── schema ────────────────────────────────────────────────────────────
 
 class GenerateRequest(BaseModel):
     text: str
-    # voice_clone 전용 (없으면 voice_design)
+    # voice_clone specific (None → voice_design)
     reference_wav_path: Optional[str] = None
-    # 생성 파라미터
+    # generation parameters
     cfg_value: float = 2.5
     inference_timesteps: int = 32
     seed: Optional[int] = None
@@ -98,7 +98,7 @@ class GenerateResponse(BaseModel):
     mode: str
 
 
-# ── 헬퍼 ─────────────────────────────────────────────────────────────
+# ── helpers ───────────────────────────────────────────────────────────
 
 def _resolve_out_path(out_path: Optional[str]) -> Path:
     if out_path:
@@ -112,7 +112,7 @@ def _resolve_out_path(out_path: Optional[str]) -> Path:
     return Path(tmp)
 
 
-# ── 엔드포인트 ────────────────────────────────────────────────────────
+# ── endpoints ─────────────────────────────────────────────────────────
 
 @app.get("/status")
 def status() -> dict:
@@ -173,7 +173,7 @@ def generate(req: GenerateRequest) -> GenerateResponse:
                 inference_timesteps=req.inference_timesteps,
             )
         else:
-            # reference 없이 description-only 생성
+            # description-only generation (no reference)
             wav = _model.generate(
                 text=req.text,
                 cfg_value=req.cfg_value,

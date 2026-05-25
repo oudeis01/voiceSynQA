@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Phase B' 갈래 2 — tick / micro-dropout 검출 + 위치 역추적.
+"""Phase B' Branch 2 — tick / micro-dropout detection + position tracing.
 
-사용자 청취 발견:
-- Qwen3-TTS happy_v1_max_deterministic.wav 초반 "와!" 길게 발음 (~1초) 구간에 클릭 노이즈
-- OmniVoice happy_v1 후반 "너무좋아!" 미세 클리핑
-사용자 정정: click = abrupt = tick = 동일 현상의 다른 표현.
-사용자 가설: audio dropout / buffer underrun-like / tick noise.
+User listening discovery:
+- Qwen3-TTS happy_v1_max_deterministic.wav initial "와!" prolonged pronunciation (~1 sec) section contains click noise
+- OmniVoice happy_v1 latter part "너무좋아!" slight clipping
+User correction: click = abrupt = tick = different expressions of the same phenomenon.
+User hypothesis: audio dropout / buffer underrun-like / tick noise.
 
-측정:
-- Sample-level finite diff: abs(x[n] - x[n-1]) 의 spike (큰 진폭 점프 = 청각상 틱)
-- Zero-sample run: 짧은 (<1ms) silence run 빈도
+Measurements:
+- Sample-level finite diff: abs(x[n] - x[n-1]) spike (large amplitude jump = auditory tick)
+- Zero-sample run: frequency of short (<1ms) silence runs
 - HF burst: short-window (5ms) spectral flux peak (broadband click signature)
 
-출력:
-- 파일별 Top-K 의심 위치 (time, sample idx, signature 종류)
-- 도구별 분포 요약
+Output:
+- Per-file Top-K suspicious positions (time, sample idx, signature type)
+- Tool-wise distribution summary
 
-사용:
-  python scripts/detect_tick.py                                  # 전체
-  python scripts/detect_tick.py --pattern 'phaseB_qwen3tts_*'    # 도구별
-  python scripts/detect_tick.py --pattern 'phaseB_qwen3tts_char01_happy_v1_max_deterministic.wav' --topk 20 --verbose
+Usage:
+   python scripts/detect_tick.py                                  # all
+   python scripts/detect_tick.py --pattern 'phaseB_qwen3tts_*'    # per tool
+   python scripts/detect_tick.py --pattern 'phaseB_qwen3tts_char01_happy_v1_max_deterministic.wav' --topk 20 --verbose
 """
 from __future__ import annotations
 

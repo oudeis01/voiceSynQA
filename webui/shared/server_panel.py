@@ -1,15 +1,15 @@
 """
-server_panel.py -- 서버 관리 패널 (공유 Gradio 컴포넌트)
+server_panel.py -- Server management panel (shared Gradio component)
 
-Pipeline 1 / Pipeline 2 양쪽에서 공유.
-gr.Blocks 컨텍스트 안에서 build_server_panel() 을 호출하면
-서버 관리 아코디언이 현재 위치에 삽입된다.
+Shared between Pipeline 1 and Pipeline 2.
+Calling build_server_panel() within a gr.Blocks context inserts the
+server management accordion at the current position.
 
-제공 기능:
-  - 4개 서비스 (qa / omnivoice / qwen3tts / voxcpm) 상태 표시
-  - 서버 프로세스 시작 / 중지
-  - 모델 VRAM 로드 / 언로드
-  - 전체 새로고침
+Features provided:
+   - Status display for 4 services (qa / omnivoice / qwen3tts / voxcpm)
+   - Start/stop server processes
+   - Load/unload model VRAM
+   - Full refresh
 """
 
 from __future__ import annotations
