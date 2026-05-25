@@ -1,23 +1,18 @@
 # ============================================================================
-# voice-sales gitignore
+# voiceSynQA gitignore
 # ============================================================================
-# 정책 (사용자 합의 2026-05-17):
-#   - 코드 (.py .sh), 스펙 (.yaml .json persona), 문서 (.md) → tracking
-#   - 음원 산출물 (samples/*.wav), 캐시, 임시 산출물 → exclude
-#   - 다운로드된 모델 가중치는 HF cache (~/.cache/huggingface/) 라 자연 제외
+# Policy:
+#   - Code (.py .sh), specs (.yaml .json), docs (.md) → tracked
+#   - Audio samples (samples/*.wav), cache, temp → excluded
+#   - Model weights managed by conda envs / HF cache
 # ============================================================================
 
 # --- Audio samples (large, AI-generated, ephemeral) ---
 samples/
 
-# --- Results: csv는 산출물이지만 텍스트 + 작음 → 트래킹 (results/today/*.csv)
-#     listening_scores.md 도 트래킹.
-#     하지만 큰 raw 데이터 있으면 추가 필요 시 여기에.
-
 # --- Logs & runtime state ---
 *.log
 *.pid
-error.log
 
 # --- WebUI runtime temp files ---
 webui/tmp/

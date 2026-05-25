@@ -1,0 +1,9 @@
+[submodule "models/OmniVoice"]
+	path = models/OmniVoice
+	url = https://github.com/k2-fsa/OmniVoice.git
+[submodule "models/Qwen3-TTS"]
+	path = models/Qwen3-TTS
+	url = https://github.com/QwenLM/Qwen3-TTS.git
+[submodule "models/VoxCPM"]
+	path = models/VoxCPM
+	url = https://github.com/OpenBMB/VoxCPM.git
