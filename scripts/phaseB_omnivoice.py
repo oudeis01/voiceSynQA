@@ -61,7 +61,7 @@ def main() -> int:
     # speed 모듈레이션 표 Output
     tool_cfg = persona["tools"][TOOL]
     emo_mod = tool_cfg["phase_b_cloning"]["emotion_modulation"]
-    print(f"\n  emotion_modulation (speed):")
+    print("\n  emotion_modulation (speed):")
     for emo, mod in emo_mod.items():
         print(f"    {emo:8s} speed={mod['speed']}")
     if args.dry_run:

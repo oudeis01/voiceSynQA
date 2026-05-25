@@ -166,7 +166,7 @@ def print_verbose(r: dict) -> None:
     print(f"  duration: {r['duration_s']}s, {r['n_samples']} samples @ {sr} Hz")
 
     sd = r["sample_diff"]
-    print(f"\n  [Sample-level diff]")
+    print("\n  [Sample-level diff]")
     print(f"    max         : {sd['max_diff']:.6f} at {format_position(sd['max_diff_idx'], sr)}")
     print(f"    p50/p99/p999: {sd['p50_diff']:.6f} / {sd['p99_diff']:.6f} / {sd['p999_diff']:.6f}")
     print(f"    threshold   : {sd['spike_threshold']:.6f}")
@@ -177,13 +177,13 @@ def print_verbose(r: dict) -> None:
             print(f"      {format_position(idx, sr)}")
 
     zr = r["zero_run"]
-    print(f"\n  [Zero-sample short runs (<1ms, interior)]")
+    print("\n  [Zero-sample short runs (<1ms, interior)]")
     print(f"    count: {zr['short_run_count']}")
     for s, ln in zr["short_runs"]:
         print(f"    start={format_position(s, sr)} len={ln} samples ({ln*1000/sr:.2f} ms)")
 
     hb = r["hf_burst"]
-    print(f"\n  [HF spectral flux (5ms window, >4kHz)]")
+    print("\n  [HF spectral flux (5ms window, >4kHz)]")
     print(f"    max     : {hb['max_flux']:.4f} at {format_position(hb['max_flux_sample'], sr)}")
     print(f"    p50/p99 : {hb['p50_flux']:.4f} / {hb['p99_flux']:.4f}")
     print(f"    threshold: {hb['flux_threshold']:.4f}")

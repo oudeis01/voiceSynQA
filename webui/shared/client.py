@@ -12,7 +12,7 @@ Port map:
 from __future__ import annotations
 
 import requests
-from typing import Any, Optional
+from typing import Optional
 
 # ── port configuration ─────────────────────────────────────────────────────
 

@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _lib_anchor_common import (  # noqa: E402
-    assign_pair_seeds, combine_qwen3tts_input, get_dialogue, iterate_phase_a_combinations,
+    assign_pair_seeds, combine_qwen3tts_input, iterate_phase_a_combinations,
     load_persona, now_iso, phase_a_path, print_phase_plan, save_metadata,
 )
 

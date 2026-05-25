@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _lib_anchor_common import (  # noqa: E402
-    autoname, combine_qwen3tts_input, decide_seed, get_dialogue, load_persona,
+    autoname, combine_qwen3tts_input, decide_seed, load_persona,
     now_iso, print_summary, save_metadata,
 )
 

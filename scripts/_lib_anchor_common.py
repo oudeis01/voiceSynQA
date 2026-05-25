@@ -399,7 +399,7 @@ def print_phase_b_plan(
     anchor_exists = anchor_wav.exists()
     print(f"  anchor exists: {anchor_exists}")
     if not anchor_exists:
-        print(f"  [warn] No anchor wav. Phase B will likely error.")
+        print("  [warn] No anchor wav. Phase B will likely error.")
     print()
     print("  sample list:")
     for emo, var, qset in targets:
