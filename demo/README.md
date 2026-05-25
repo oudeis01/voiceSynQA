@@ -1,4 +1,4 @@
-# Demo — Three-Engine Voice Design Comparison
+# Demo: Three-Engine Voice Design Comparison
 
 This directory contains one representative output per TTS engine, all generated from an identical Korean source text using **voice design mode** (no reference speaker audio required).
 
@@ -25,7 +25,7 @@ All three files generated on RTX 4080 16 GB, same session, voice_design mode (no
 
 ## Note on Instruct Language
 
-Qwen3-TTS and VoxCPM2 accept free-text voice descriptions alongside the dialogue. Both models are developed by Chinese research labs (Alibaba, OpenBMB) and their voice-description vocabulary was trained primarily on Chinese-language prompts — even when the target output is Korean. Empirical testing showed that Chinese voice-design instructions produced more consistent character results than equivalent English descriptions for these two engines. OmniVoice (k2-fsa) uses a shorter English instruction format.
+Qwen3-TTS and VoxCPM2 accept free-text voice descriptions alongside the dialogue. Both models are developed by Chinese research labs (Alibaba, OpenBMB) and their voice-description vocabulary was trained primarily on Chinese-language prompts, even when the target output is Korean. Empirical testing showed that Chinese voice-design instructions produced more consistent character results than equivalent English descriptions for these two engines. OmniVoice (k2-fsa) uses a shorter English instruction format.
 
 This is a practical calibration finding rather than a limitation: the QA pipeline downstream (CER via Whisper, speaker similarity via ECAPA-TDNN) evaluates output quality independently of the instruction language.
 

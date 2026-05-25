@@ -24,18 +24,18 @@ Multi-engine TTS comparison and audio QA pipeline with unified REST microservice
 
 ## Overview
 
-voiceSynQA is a multi-engine TTS evaluation framework: three SOTA Korean-capable TTS engines (OmniVoice, Qwen3-TTS, VoxCPM2) run behind individual FastAPI microservices, with a first-party QA pipeline that scores every generation on three independent axes — transcription fidelity (CER), speaker identity (ECAPA-TDNN cosine), and broadcast-grade loudness (EBU R128).
+voiceSynQA is a multi-engine TTS evaluation framework: three SOTA Korean-capable TTS engines (OmniVoice, Qwen3-TTS, VoxCPM2) run behind individual FastAPI microservices, with a first-party QA pipeline that scores every generation on three independent axes: transcription fidelity (CER), speaker identity (ECAPA-TDNN cosine), and broadcast-grade loudness (EBU R128).
 
 The project grew out of a real production question: *given three open-source TTS engines, which one produces character voices acceptable for indie-game and audiobook delivery, and how do you measure "acceptable" automatically rather than by ear?* The answer became the orchestration layer in `webui/` and the QA pipeline in `webui/servers/qa_server.py` plus the artifact-detection scripts in `scripts/`.
 
-**Third-party (submodules under `models/`):** OmniVoice, Qwen3-TTS, VoxCPM2 — used as imported libraries via their own `pyproject.toml`, not modified.
+**Third-party (submodules under `models/`):** OmniVoice, Qwen3-TTS, VoxCPM2, used as imported libraries via their own `pyproject.toml` without modification.
 
 **First-party (this repository):**
 - 4 FastAPI REST microservices wrapping the three engines + a dedicated QA server (~1.2k LOC under `webui/servers/`)
 - Shared HTTP client, lifecycle manager, and Gradio panel components (`webui/shared/`)
 - QA pipeline: custom Levenshtein-based Korean CER, ECAPA-TDNN dual-model speaker similarity (anchor / multi-anchor / all-pairs modes), `pyloudnorm`-based EBU R128 normalisation with peak-ceiling enforcement
 - 6 standalone audio-artifact detectors written from numpy + STFT primitives (tick, plosive, spectral, pitch stability, voiced-discontinuity, batch speaker-sim)
-- Metadata schema v2.0 capturing model pin, anchor reference, QA verdict, and timer block for every synthesis attempt — designed for reproducible A/B comparison across engines
+- Metadata schema v2.0 capturing model pin, anchor reference, QA verdict, and timer block for every synthesis attempt, designed for reproducible A/B comparison across engines
 - 2 Gradio frontends with explicit VRAM load/unload controls
 
 **Why a first-party QA layer:** none of the three TTS engines ship a comparable evaluation pipeline. Engine outputs are not directly comparable without normalised loudness, transcription scoring against the source text, and identity scoring against a reference anchor. That measurement gap is what this repository fills.
@@ -72,7 +72,7 @@ The QA server (`qa_server`) performs three-stage audio quality analysis:
 - **Threshold**: configurable (default CER < 0.08)
 - Non-verbal tags (e.g., `[sigh]`, `[question-oh]`) emitted by the OmniVoice voice-design path are stripped before comparison
 
-**Why a custom CER implementation for Korean:** library CER tools tokenise on whitespace or on Unicode scalar values and treat punctuation as content. Korean ASR output from Whisper introduces three failure modes that those defaults score incorrectly: (1) inconsistent spacing in compound nouns and verb endings (the reference text and the ASR transcript will frequently agree at the character level but disagree at the token level); (2) Hangul-syllable vs Jamo-decomposed comparisons depending on font/normalisation; (3) full-width vs half-width punctuation drift. The QA server normalises whitespace + punctuation, then runs Levenshtein at the syllable level — the metric matches what a Korean reader would call "the same sentence."
+**Why a custom CER implementation for Korean:** library CER tools tokenise on whitespace or on Unicode scalar values and treat punctuation as content. Korean ASR output from Whisper introduces three failure modes that those defaults score incorrectly: (1) inconsistent spacing in compound nouns and verb endings (the reference text and the ASR transcript will frequently agree at the character level but disagree at the token level); (2) Hangul-syllable vs Jamo-decomposed comparisons depending on font/normalisation; (3) full-width vs half-width punctuation drift. The QA server normalises whitespace + punctuation, then runs Levenshtein at the syllable level; the result matches what a Korean reader would call "the same sentence."
 
 ### Stage 2: Speaker Verification
 - **Model**: SpeechBrain ECAPA-TDNN (`speechbrain/spkrec-ecapa-voxceleb`)
@@ -103,7 +103,7 @@ Located in `scripts/`, these run independently of the REST servers:
 
 - Python 3.10+
 - Conda (Miniconda/Miniforge)
-- NVIDIA GPU with CUDA (development was done on a single RTX 4080 16 GB — see [VRAM Management](#vram-management) for the design implications of that constraint)
+- NVIDIA GPU with CUDA (development was done on a single RTX 4080 16 GB; see [VRAM Management](#vram-management) for the design implications of that constraint)
 - Git (with submodule support)
 
 ### 1. Clone and Initialize Submodules
@@ -348,7 +348,7 @@ voiceSynQA/
 ## Engine Comparison
 
 Three-engine comparison using **identical Korean source text, voice design mode, RTX 4080 16 GB**.
-Anchor recordings are in [`demo/`](demo/) — one WAV per engine plus generation parameters.
+Anchor recordings are in [`demo/`](demo/): one WAV per engine with generation parameters.
 
 | Engine | Instruct lang | RTF (avg) | VRAM | Voice control |
 |--------|---------------|-----------|------|---------------|
@@ -361,7 +361,7 @@ Anchor recordings are in [`demo/`](demo/) — one WAV per engine plus generation
 Notable findings from this comparison:
 - **OmniVoice** is 3.4× faster than real-time at 16 GB. At ~2.0 GB VRAM it can coexist with the QA server on a single 16 GB card.
 - **VoxCPM2** exceeds real-time (RTF ≈ 1.01) on the RTX 4080, which shaped the decision to make VRAM load/unload explicit in the architecture rather than assuming any engine could be left resident.
-- Both Qwen3-TTS and VoxCPM2 are Chinese-origin models — voice design instructions written in Chinese produced consistently more stable character results than English-language equivalents for these engines, even when the output dialogue is Korean. See [`demo/README.md`](demo/README.md) for detail.
+- Both Qwen3-TTS and VoxCPM2 are Chinese-origin models; voice design instructions written in Chinese produced consistently more stable character results than English-language equivalents for these engines, even when the output dialogue is Korean. See [`demo/README.md`](demo/README.md) for detail.
 
 ## VRAM Management
 
@@ -378,7 +378,7 @@ Development hardware: a single RTX 4080 with 16 GB VRAM. The combined working se
 | VoxCPM2 | `voxcpm_batch` | ~5.5 GB | Standalone only |
 | QA (Whisper + ECAPA) | `voice_synth_QA` | ~3.4 GB | + OmniVoice |
 
-**Note on production deployment:** the load/unload endpoints here are a single-GPU adaptation, not a general resource controller. A production deployment with multi-GPU or autoscaling hardware would replace this layer with finer-grained controls — per-request placement, queue-aware admission, model-level affinity, and similar — for which the FastAPI surface already gives a clean integration point.
+**Note on production deployment:** the load/unload endpoints here are a single-GPU adaptation, not a general resource controller. A production deployment with multi-GPU or autoscaling hardware would replace this layer with finer-grained controls (per-request placement, queue-aware admission, model-level affinity, and similar), for which the FastAPI surface already gives a clean integration point.
 
 ## Tech Stack
 
@@ -399,6 +399,6 @@ The QA layer is also useful as a *defensive* signal: speaker similarity scoring 
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) file for details.
+MIT License. See [LICENSE](LICENSE) file for details.
 
 The three TTS engines under `models/` are included as git submodules and remain under their upstream Apache-2.0 licenses.
