@@ -15,6 +15,7 @@ Multi-engine TTS comparison and audio QA pipeline with unified REST microservice
 - [Quick Start](#quick-start)
 - [API Reference](#api-reference)
 - [Project Structure](#project-structure)
+- [Engine Comparison](#engine-comparison)
 - [VRAM Management](#vram-management)
 - [Tech Stack](#tech-stack)
 - [Ethical Considerations](#ethical-considerations)
@@ -342,6 +343,24 @@ voiceSynQA/
 ├── requirements_*.txt            # Per-environment dependency files
 └── README.md
 ```
+
+## Engine Comparison
+
+Three-engine comparison using **identical Korean source text, voice design mode, RTX 4080 16 GB**.
+Anchor recordings are in [`demo/`](demo/) — one WAV per engine plus generation parameters.
+
+| Engine | Instruct lang | RTF (avg) | VRAM | Voice control |
+|--------|---------------|-----------|------|---------------|
+| OmniVoice | English | **~0.29×** | ~2.0 GB | Voice clone + voice design |
+| Qwen3-TTS | Chinese | ~0.55× | ~4.2 GB | Voice design only |
+| VoxCPM2 | Chinese | ~1.01× | ~5.5 GB | Voice clone + voice design |
+
+**RTF** = generation time / output audio duration. RTF < 1.0 = faster than real-time on the test hardware.
+
+Notable findings from this comparison:
+- **OmniVoice** is 3.4× faster than real-time at 16 GB. At ~2.0 GB VRAM it can coexist with the QA server on a single 16 GB card.
+- **VoxCPM2** exceeds real-time (RTF ≈ 1.01) on the RTX 4080, which shaped the decision to make VRAM load/unload explicit in the architecture rather than assuming any engine could be left resident.
+- Both Qwen3-TTS and VoxCPM2 are Chinese-origin models — voice design instructions written in Chinese produced consistently more stable character results than English-language equivalents for these engines, even when the output dialogue is Korean. See [`demo/README.md`](demo/README.md) for detail.
 
 ## VRAM Management
 
