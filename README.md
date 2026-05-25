@@ -2,6 +2,7 @@
 
 Multi-engine TTS comparison and audio QA pipeline with unified REST microservice architecture.
 
+[![CI](https://github.com/oudeis01/voiceSynQA/actions/workflows/ci.yml/badge.svg)](https://github.com/oudeis01/voiceSynQA/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.104%2B-green)
 ![Gradio](https://img.shields.io/badge/Gradio-6.0%2B-orange)

@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  test:
+    name: Lint + Tests (no GPU required)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install test dependencies
+        run: |
+          pip install --upgrade pip
+          # Only the lightweight deps needed for the pure-Python test suite:
+          # no ML models, no CUDA, no TTS engines.
+          pip install pytest ruff
+
+      - name: Lint with ruff
+        run: |
+          ruff check webui/ scripts/ tests/ \
+            --ignore E501,E402,E701,E702 \
+            --output-format=github
+
+      - name: Run tests
+        run: |
+          pytest tests/ -v --tb=short
