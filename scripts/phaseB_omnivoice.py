@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""Phase B — OmniVoice Voice Cloning 합성 (4 감정 × 2 variant × N qsetting wav).
+"""Phase B — OmniVoice Voice Cloning Synthesis (4 Emotion × 2 variant × N qsetting wav).
 
 conda env: omnivoice
 
 원리:
 - model.generate(text=dialogue, ref_audio=anchor, ref_text=anchor_text, num_step=N, speed=S)
-- emotion attribute 없음 → speed 로만 감정 hint
-  (YAML tools.omnivoice.phase_b_cloning.emotion_modulation 참조)
+- emotion attribute 없음 → speed 로만 Emotion hint
+  (YAML tools.omnivoice.phase_b_cloning.emotion_modulation Reference)
   neutral=1.0 / calm=0.9 / happy=1.1 / angry=1.05
 - quality_settings 는 yaml 정의를 동적 순회. 현재 default/max_deterministic 둘 다 num_step=100 동일하나,
-  사용자가 yaml 에서 다르게 두면 자동 반영됨.
-- 리턴이 tensor → torchaudio.save 사용 (Phase A 와 동일)
+  use자가 yaml 에서 다르게 두면 auto 반영됨.
+- 리턴이 tensor → torchaudio.save use (Phase A 와 동일)
 
-사용:
+Usage:
   python scripts/phaseB_omnivoice.py
   python scripts/phaseB_omnivoice.py --dry-run
   python scripts/phaseB_omnivoice.py --seed-base 7000
   python scripts/phaseB_omnivoice.py --emotion calm
-  python scripts/phaseB_omnivoice.py --qsetting default   # 중복 회피하려면 한쪽만 합성
+  python scripts/phaseB_omnivoice.py --qsetting default   # 중복 회피하려면 한쪽만 Synthesis
 """
 from __future__ import annotations
 
@@ -38,13 +38,13 @@ TOOL = "omnivoice"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 출력")
+    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 Output")
     ap.add_argument("--seed-base", type=int, default=None, dest="seed_base",
-                    help="결정적 시드 base")
-    ap.add_argument("--emotion", action="append", default=None, help="감정 필터")
+                    help="결정적 Seed base")
+    ap.add_argument("--emotion", action="append", default=None, help="Emotion 필터")
     ap.add_argument("--variant", action="append", default=None, help="variant 필터")
     ap.add_argument("--qsetting", action="append", default=None, help="qsetting 필터")
-    ap.add_argument("--persona", default=None, help="페르소나 YAML 경로 override")
+    ap.add_argument("--persona", default=None, help="Persona YAML path override")
     args = ap.parse_args()
 
     persona = load_persona(args.persona)
@@ -58,18 +58,18 @@ def main() -> int:
     anchor_wav, ref_text = resolve_anchor(persona, TOOL)
 
     print_phase_b_plan(TOOL, targets, pair_seeds, persona, anchor_wav, ref_text)
-    # speed 모듈레이션 표 출력
+    # speed 모듈레이션 표 Output
     tool_cfg = persona["tools"][TOOL]
     emo_mod = tool_cfg["phase_b_cloning"]["emotion_modulation"]
     print(f"\n  emotion_modulation (speed):")
     for emo, mod in emo_mod.items():
         print(f"    {emo:8s} speed={mod['speed']}")
     if args.dry_run:
-        print("\n[dry-run] 종료.")
+        print("\n[dry-run] end.")
         return 0
 
     if not anchor_wav.exists():
-        print(f"\n[error] anchor wav 없음: {anchor_wav}")
+        print(f"\n[error] No anchor wav: {anchor_wav}")
         return 1
 
     import torch
@@ -81,7 +81,7 @@ def main() -> int:
     print(f"\n[{TOOL}] loading model (k2-fsa/OmniVoice)...")
     model = OmniVoice.from_pretrained("k2-fsa/OmniVoice", device_map="cuda:0", dtype=torch.float16)
 
-    sr = 24000  # OmniVoice 고정
+    sr = 24000  # OmniVoice fixed
     t_total_start = time.time()
     for i, (emo, var, qset) in enumerate(targets, 1):
         dialogue_key = f"{emo}_{var}"
@@ -136,7 +136,7 @@ def main() -> int:
             "reference_wav_path": str(anchor_wav),
             "reference_text": ref_text,
             "instruct": None,
-            "_note": "OmniVoice는 emotion attribute 없음. speed 로만 감정 hint.",
+            "_note": "OmniVoice는 emotion attribute 없음. speed 로만 Emotion hint.",
             "seed": seed,
             "num_step": num_step,
             "speed": speed,

@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Phase B — Qwen3-TTS Base 모델 ICL voice cloning (4 감정 × 2 variant × N qsetting wav).
+"""Phase B — Qwen3-TTS Base Model ICL voice cloning (4 Emotion × 2 variant × N qsetting wav).
 
 conda env: qwen3-tts
 
 원리:
-- Base 모델 (Qwen/Qwen3-TTS-12Hz-1.7B-Base) 사용 (VoiceDesign 모델 아님)
+- Base Model (Qwen/Qwen3-TTS-12Hz-1.7B-Base) use (VoiceDesign Model 아님)
 - create_voice_clone_prompt(ref_audio=anchor, ref_text=anchor_text, x_vector_only_mode=False) → ICL
 - generate_voice_clone(text=dialogue, language='Korean', voice_clone_prompt=prompt, ...)
-- **Base는 instruct 미지원** → emotion_modifier 사용 안 함. 감정은 dialogue 텍스트의 prosody 단서만.
-- stage direction 텍스트 삽입 절대 금지 (그대로 읽힘).
+- **Base는 instruct 미지원** → emotion_modifier use 안 함. Emotion은 dialogue text의 prosody 단서만.
+- stage direction text 삽입 absolute 금지 (그대로 읽힘).
 - quality_settings 는 yaml 정의를 동적 순회 (default + max_deterministic 등)
 
 특수성:
 - attn_implementation='sdpa' (flash_attn 빌드 미스매치 회피, Phase A 와 동일)
-- prompt 1회 생성 후 모든 합성에 재사용 (qsetting 별로 만들 필요 없음)
+- prompt 1회 Generate 후 모든 Synthesis에 재use (qsetting 별로 만들 필요 없음)
 
-사용:
+Usage:
   python scripts/phaseB_qwen3tts.py
   python scripts/phaseB_qwen3tts.py --dry-run
   python scripts/phaseB_qwen3tts.py --seed-base 6000
@@ -42,13 +42,13 @@ MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 출력")
+    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 Output")
     ap.add_argument("--seed-base", type=int, default=None, dest="seed_base",
-                    help="결정적 시드 base")
-    ap.add_argument("--emotion", action="append", default=None, help="감정 필터")
+                    help="결정적 Seed base")
+    ap.add_argument("--emotion", action="append", default=None, help="Emotion 필터")
     ap.add_argument("--variant", action="append", default=None, help="variant 필터")
     ap.add_argument("--qsetting", action="append", default=None, help="qsetting 필터")
-    ap.add_argument("--persona", default=None, help="페르소나 YAML 경로 override")
+    ap.add_argument("--persona", default=None, help="Persona YAML path override")
     args = ap.parse_args()
 
     persona = load_persona(args.persona)
@@ -63,11 +63,11 @@ def main() -> int:
 
     print_phase_b_plan(TOOL, targets, pair_seeds, persona, anchor_wav, ref_text)
     if args.dry_run:
-        print("\n[dry-run] 종료.")
+        print("\n[dry-run] end.")
         return 0
 
     if not anchor_wav.exists():
-        print(f"\n[error] anchor wav 없음: {anchor_wav}")
+        print(f"\n[error] No anchor wav: {anchor_wav}")
         return 1
 
     import torch
@@ -142,7 +142,7 @@ def main() -> int:
             "reference_text": ref_text,
             "x_vector_only_mode": x_vector_only_mode,
             "instruct": None,
-            "_note": "Base 모델은 instruct 미지원. 감정 변별은 dialogue prosody 단서만.",
+            "_note": "Base Model은 instruct 미지원. Emotion 변별은 dialogue prosody 단서만.",
             "seed": seed,
             "max_new_tokens": quality["max_new_tokens"],
             "do_sample": True,

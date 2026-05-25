@@ -49,7 +49,7 @@ def _load_model():
     if _model is not None:
         return
     from qwen_tts import Qwen3TTSModel
-    print(f"[qwen3tts_server] 모델 로딩 ({MODEL_ID})...")
+    print(f"[qwen3tts_server] Model loading ({MODEL_ID})...")
     t0 = time.time()
     _model = Qwen3TTSModel.from_pretrained(
         MODEL_ID,
@@ -57,7 +57,7 @@ def _load_model():
         dtype=DTYPE,
         attn_implementation="sdpa",
     )
-    print(f"[qwen3tts_server] 로드 완료 ({time.time() - t0:.1f}s)")
+    print(f"[qwen3tts_server] Load complete ({time.time() - t0:.1f}s)")
 
 
 def _unload_model():
@@ -66,13 +66,13 @@ def _unload_model():
         del _model
         _model = None
         torch.cuda.empty_cache()
-        print("[qwen3tts_server] 모델 언로드 완료.")
+        print("[qwen3tts_server] Model unloaded.")
 
 
 app = FastAPI(
     title="Qwen3-TTS server",
     version="1.0.0",
-    description="Qwen3-TTS VoiceDesign 생성 서버 (port 8002)",
+    description="Qwen3-TTS VoiceDesign server (port 8002)",
 )
 
 
@@ -134,24 +134,24 @@ def status() -> dict:
 @app.post("/load")
 def load() -> dict:
     if _model is not None:
-        return {"ok": True, "message": "이미 로드됨."}
+        return {"ok": True, "message": "Already loaded."}
     try:
         _load_model()
     except Exception as e:
-        raise HTTPException(500, f"모델 로드 실패: {e}")
-    return {"ok": True, "message": "로드 완료."}
+        raise HTTPException(500, f"Model load failed: {e}")
+    return {"ok": True, "message": "Load complete."}
 
 
 @app.post("/unload")
 def unload() -> dict:
     _unload_model()
-    return {"ok": True, "message": "언로드 완료."}
+    return {"ok": True, "message": "Unload complete."}
 
 
 @app.post("/generate", response_model=GenerateResponse)
 def generate(req: GenerateRequest) -> GenerateResponse:
     if _model is None:
-        raise HTTPException(503, "모델이 로드되지 않았습니다. POST /load 를 먼저 호출하세요.")
+        raise HTTPException(503, "Model not loaded. Call POST /load first.")
 
     if req.seed is not None:
         torch.manual_seed(req.seed)
@@ -171,7 +171,7 @@ def generate(req: GenerateRequest) -> GenerateResponse:
             temperature=req.temperature,
         )
     except Exception as e:
-        raise HTTPException(500, f"생성 실패: {e}")
+        raise HTTPException(500, f"Generation failed: {e}")
 
     elapsed = time.time() - t0
     wav = wavs[0]   # numpy array

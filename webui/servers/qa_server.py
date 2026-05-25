@@ -56,11 +56,11 @@ _models: dict = {}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load models on server startup, release on shutdown."""
-    print(f"[qa_server] 모델 로딩 시작 (device={DEVICE})")
+    print(f"[qa_server] Model loading started (device={DEVICE})")
 
     t0 = time.time()
     _models["whisper"] = whisper.load_model(WHISPER_MODEL_ID, device=DEVICE)
-    print(f"[qa_server] Whisper {WHISPER_MODEL_ID} 완료 ({time.time() - t0:.1f}s)")
+    print(f"[qa_server] Whisper {WHISPER_MODEL_ID} loaded ({time.time() - t0:.1f}s)")
 
     t0 = time.time()
     _models["speechbrain"] = EncoderClassifier.from_hparams(
@@ -68,19 +68,19 @@ async def lifespan(app: FastAPI):
         savedir=SB_SAVEDIR,
         run_opts={"device": DEVICE},
     )
-    print(f"[qa_server] SpeechBrain ECAPA 완료 ({time.time() - t0:.1f}s)")
+    print(f"[qa_server] SpeechBrain ECAPA loaded ({time.time() - t0:.1f}s)")
 
-    print("[qa_server] 준비 완료. http://localhost:8004")
+    print("[qa_server] Ready. http://localhost:8004")
     yield
 
     _models.clear()
-    print("[qa_server] 모델 언로드 완료.")
+    print("[qa_server] Model unloaded.")
 
 
 app = FastAPI(
     title="voice_synth_QA server",
     version="1.0.0",
-    description="WER(Whisper) + SIM(SpeechBrain) + Loudness(pyloudnorm) QA 서버",
+    description="WER (Whisper) + SIM (SpeechBrain) + Loudness (pyloudnorm) QA server",
     lifespan=lifespan,
 )
 
@@ -239,11 +239,11 @@ def run_wer(req: WERRequest) -> WERResponse:
     Non-verbal tags are automatically stripped before comparison.
     """
     if not Path(req.audio_path).exists():
-        raise HTTPException(404, f"오디오 파일 없음: {req.audio_path}")
+        raise HTTPException(404, f"Audio file not found: {req.audio_path}")
 
     wm = _models.get("whisper")
     if wm is None:
-        raise HTTPException(503, "Whisper 모델이 로드되지 않았습니다.")
+        raise HTTPException(503, "Whisper model not loaded.")
 
     result = wm.transcribe(
         req.audio_path,
@@ -269,11 +269,11 @@ def run_sim(req: SIMRequest) -> SIMResponse:
     """Compute speaker cosine similarity via SpeechBrain ECAPA-TDNN."""
     for p in (req.audio_path, req.ref_anchor_path):
         if not Path(p).exists():
-            raise HTTPException(404, f"파일 없음: {p}")
+            raise HTTPException(404, f"File not found: {p}")
 
     sb = _models.get("speechbrain")
     if sb is None:
-        raise HTTPException(503, "SpeechBrain 모델이 로드되지 않았습니다.")
+        raise HTTPException(503, "SpeechBrain model not loaded.")
 
     wav1 = _load_wav_16k_mono(req.audio_path)
     wav2 = _load_wav_16k_mono(req.ref_anchor_path)
@@ -303,7 +303,7 @@ def run_loudness(req: LoudnessRequest) -> LoudnessResponse:
     If req.normalize=True, normalize to target_lufs and save as _norm.wav.
     """
     if not Path(req.audio_path).exists():
-        raise HTTPException(404, f"오디오 파일 없음: {req.audio_path}")
+        raise HTTPException(404, f"Audio file not found: {req.audio_path}")
 
     data, rate = sf.read(req.audio_path, always_2d=True)   # shape: (N, C)
     meter = pyln.Meter(rate)
@@ -333,7 +333,7 @@ def run_loudness(req: LoudnessRequest) -> LoudnessResponse:
     try:
         normalized = pyln.normalize.loudness(data_1d, lufs_raw, req.target_lufs)
     except Exception as e:
-        raise HTTPException(500, f"loudness 정규화 실패: {e}")
+        raise HTTPException(500, f"Loudness normalization failed: {e}")
 
     # apply peak ceiling
     peak_limit = 10 ** (req.peak_ceiling_dbfs / 20)

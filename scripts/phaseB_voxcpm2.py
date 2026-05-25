@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Phase B — VoxCPM2 Controllable Cloning 합성 (4 감정 × 2 variant × N qsetting wav).
+"""Phase B — VoxCPM2 Controllable Cloning Synthesis (4 Emotion × 2 variant × N qsetting wav).
 
 conda env: voxcpm_batch
 
 원리:
-- anchor wav 를 reference_wav_path 로 전달 → 화자 identity 고정
+- anchor wav 를 reference_wav_path 로 전달 → 화자 identity fixed
 - text = "(base_description + emotion_modifier)" + dialogue (Phase A 와 동일 description 결합)
 - quality_settings 는 yaml 의 정의를 동적으로 모두 순회 (default + max_deterministic 등)
 
-H4 검증: 같은 도구 내 Phase B(이 스크립트) > Phase A identity 일관성.
+H4 validation: 같은 Engine 내 Phase B(이 script) > Phase A identity 일관성.
 
-사용:
+Usage:
   python scripts/phaseB_voxcpm2.py                       # yaml 정의 qsetting 전부
-  python scripts/phaseB_voxcpm2.py --dry-run             # 계획만 출력
-  python scripts/phaseB_voxcpm2.py --seed-base 5000      # 결정적 시드
-  python scripts/phaseB_voxcpm2.py --emotion happy       # 부분 (happy만)
-  python scripts/phaseB_voxcpm2.py --qsetting default    # 부분 (default qsetting만)
+  python scripts/phaseB_voxcpm2.py --dry-run             # 계획만 Output
+  python scripts/phaseB_voxcpm2.py --seed-base 5000      # 결정적 Seed
+  python scripts/phaseB_voxcpm2.py --emotion happy       # partial (happy만)
+  python scripts/phaseB_voxcpm2.py --qsetting default    # partial (default qsetting만)
 """
 from __future__ import annotations
 
@@ -36,14 +36,14 @@ TOOL = "voxcpm2"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 출력")
+    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 Output")
     ap.add_argument("--seed-base", type=int, default=None, dest="seed_base",
-                    help="결정적 시드 base (미지정 시 (emotion,variant) 쌍 별 랜덤)")
-    ap.add_argument("--emotion", action="append", default=None, help="감정 필터")
+                    help="결정적 Seed base (미지정 시 (emotion,variant) 쌍 별 랜덤)")
+    ap.add_argument("--emotion", action="append", default=None, help="Emotion 필터")
     ap.add_argument("--variant", action="append", default=None, help="variant 필터")
     ap.add_argument("--qsetting", action="append", default=None,
-                    help="quality_setting 필터 (yaml 정의 qsetting 중 부분)")
-    ap.add_argument("--persona", default=None, help="페르소나 YAML 경로 override")
+                    help="quality_setting 필터 (yaml 정의 qsetting 중 partial)")
+    ap.add_argument("--persona", default=None, help="Persona YAML path override")
     args = ap.parse_args()
 
     persona = load_persona(args.persona)
@@ -58,11 +58,11 @@ def main() -> int:
 
     print_phase_b_plan(TOOL, targets, pair_seeds, persona, anchor_wav, ref_text)
     if args.dry_run:
-        print("\n[dry-run] 종료. --dry-run 제거 후 재실행.")
+        print("\n[dry-run] end. --dry-run remove 후 재run.")
         return 0
 
     if not anchor_wav.exists():
-        print(f"\n[error] anchor wav 없음: {anchor_wav}")
+        print(f"\n[error] No anchor wav: {anchor_wav}")
         return 1
 
     import torch

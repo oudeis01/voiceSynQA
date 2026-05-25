@@ -21,7 +21,7 @@ import gradio as gr
 from webui.shared import client
 from webui.shared import server_manager as sm
 
-# 표시 순서
+# Display order
 _ORDER = ["qa", "omnivoice", "qwen3tts", "voxcpm"]
 
 _LABELS = {
@@ -39,73 +39,73 @@ _VRAM = {
 }
 
 
-# ── 상태 조회 헬퍼 ────────────────────────────────────────────────────
+# ── Status query helpers ────────────────────────────────────────────────────
 
 def _status_one(name: str) -> str:
-    """단일 서비스 상태 한 줄 텍스트."""
+    """Single-line status text for a service."""
     h = client.health(name)
     if not h.get("ok", False):
-        return "○ 서버 중지"
+        return "○ Server stopped"
     loaded = h.get("model_loaded", False)
     vram   = (h.get("vram") or {}).get("allocated_gb", "?")
     if loaded:
-        return f"● 실행중  |  모델 ✅ 로드됨  |  VRAM {vram} GB"
-    return f"● 실행중  |  모델 ⚠️ 미로드  |  VRAM {vram} GB  (로드 시 ~{_VRAM[name]})"
+        return f"● Running  |  Model ✅ Loaded  |  VRAM {vram} GB"
+    return f"● Running  |  Model ⚠️ Not loaded  |  VRAM {vram} GB  (Load est. ~{_VRAM[name]})"
 
 
 def _refresh_all() -> tuple:
-    """4개 서비스 상태 동시 반환 (Gradio 다중 출력용)."""
+    """Return status of all 4 services (for Gradio multi-output)."""
     return tuple(_status_one(n) for n in _ORDER)
 
 
-# ── 액션 헬퍼 ─────────────────────────────────────────────────────────
+# ── Action helpers ─────────────────────────────────────────────────────────
 
 def _make_handler(name: str, action: str):
-    """클로저 캡처를 위한 팩토리. (status_text, msg) 반환."""
+    """Factory for closure capture. Returns (status_text, msg)."""
     def handler():
         msg = ""
         if action == "start":
             msg = sm.start_svc(name)
-            time.sleep(1.5)          # 서버 기동 대기
+            time.sleep(1.5)          # Waiting for server startup
         elif action == "stop":
             msg = sm.stop_svc(name)
             time.sleep(0.5)
         elif action == "load":
             try:
                 r = client._post(f"{client.base_url(name)}/load", {}, timeout=90)
-                msg = r.get("message", "로드 완료")
+                msg = r.get("message", "Load complete")
             except Exception as e:
-                msg = f"오류: {e}"
+                msg = f"Error: {e}"
         elif action == "unload":
             try:
                 r = client._post(f"{client.base_url(name)}/unload", {})
-                msg = r.get("message", "언로드 완료")
+                msg = r.get("message", "Unload complete")
             except Exception as e:
-                msg = f"오류: {e}"
+                msg = f"Error: {e}"
         return _status_one(name), msg
     return handler
 
 
-# ── Gradio 패널 빌더 ──────────────────────────────────────────────────
+# ── Gradio panel builder ──────────────────────────────────────────────────
 
 def build_server_panel() -> None:
     """
-    gr.Blocks 컨텍스트 안에서 호출.
-    서버 관리 아코디언을 현재 위치에 삽입하고 이벤트를 연결한다.
+    Call inside gr.Blocks context.
+    Insert server management accordion and wire events.
     """
-    with gr.Accordion("🖥️ 서버 관리", open=False):
+    with gr.Accordion("🖥️ Server Management", open=False):
         gr.Markdown(
-            "**VRAM 가이드** &nbsp;"
-            "OmniVoice(2GB) + QA(3.4GB) 동시 가능 |"
-            " Qwen3-TTS(4.2GB) · VoxCPM2(5.5GB) 단독 권장  \n"
-            "서버 기동 후 모델 로드까지 수십 초 소요됩니다."
+            "**VRAM Guide** &nbsp;"
+            "OmniVoice(2GB) + QA(3.4GB) can run simultaneously |"
+            " Qwen3-TTS(4.2GB) · VoxCPM2(5.5GB) standalone recommended  \n"
+            "Model loading may take tens of seconds after server startup."
         )
 
         with gr.Row():
-            refresh_btn  = gr.Button("↻ 전체 새로고침", size="sm", scale=1)
-            panel_msg    = gr.Textbox(label="결과", interactive=False, scale=5, max_lines=2)
+            refresh_btn  = gr.Button("↻ Refresh All", size="sm", scale=1)
+            panel_msg    = gr.Textbox(label="Result", interactive=False, scale=5, max_lines=2)
 
-        # 서비스별 컴포넌트 저장
+        # Per-service component storage
         status_txts: dict[str, gr.Textbox] = {}
         start_btns:  dict[str, gr.Button]  = {}
         stop_btns:   dict[str, gr.Button]  = {}
@@ -116,22 +116,22 @@ def build_server_panel() -> None:
             with gr.Row():
                 gr.Markdown(f"`{_LABELS[name]}`")
                 status_txts[name] = gr.Textbox(
-                    value="(새로고침 클릭)", label="", interactive=False, scale=5
+                    value="(Click Refresh)", label="", interactive=False, scale=5
                 )
-                start_btns[name]  = gr.Button("▶ 시작",    size="sm", scale=1, variant="primary")
-                stop_btns[name]   = gr.Button("⏹ 중지",    size="sm", scale=1, variant="stop")
-                load_btns[name]   = gr.Button("🔺 로드",    size="sm", scale=1)
-                unload_btns[name] = gr.Button("🔻 언로드",  size="sm", scale=1)
+                start_btns[name]  = gr.Button("▶ Start",    size="sm", scale=1, variant="primary")
+                stop_btns[name]   = gr.Button("⏹ Stop",    size="sm", scale=1, variant="stop")
+                load_btns[name]   = gr.Button("🔺 Load",    size="sm", scale=1)
+                unload_btns[name] = gr.Button("🔻 Unload",  size="sm", scale=1)
 
-        # ── 이벤트 연결 ───────────────────────────────────────────────
+        # ── Event wiring ───────────────────────────────────────────────
 
-        # 전체 새로고침 (4개 Textbox 동시 업데이트)
+        # Refresh All (Update 4 textboxes simultaneously)
         refresh_btn.click(
             fn=_refresh_all,
             outputs=[status_txts[n] for n in _ORDER],
         )
 
-        # 서비스별 버튼 (팩토리 함수로 클로저 캡처)
+        # Per-service buttons (closure capture via factory)
         for name in _ORDER:
             start_btns[name].click(
                 fn=_make_handler(name, "start"),

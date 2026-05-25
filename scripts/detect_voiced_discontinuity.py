@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 """Phase B' 갈래 2 — voiced spectral discontinuity 검출 (click/tick signature).
 
-배경: `results/today/phaseB_tick_micro_dropout.md` §2.2 의 검출 정의를 패키지화.
-사용자 청취 case (Qwen3 happy_v1 max_determ, t=0.6686-0.6881s) 매핑 확인 완료.
+배경: `results/today/phaseB_tick_micro_dropout.md` §2.2 의 검출 정의를 패key지화.
+use자 청취 case (Qwen3 happy_v1 max_determ, t=0.6686-0.6881s) 매핑 check complete.
 
 알고리즘:
   1. Upward zero-crossing 으로 cycle 추출 → cycle period 시퀀스
   2. 각 cycle period 의 ±20 cycle local median 계산
-  3. "tiny cycle" = period < tiny_ratio (기본 0.4) × local_median
+  3. "tiny cycle" = period < tiny_ratio (Default 0.4) × local_median
   4. gap_ms 이내 인접 tiny cycle 들을 group → click event candidate
   5. 필터: duration < max_dur_ms AND RMS > rms_threshold (voiced) AND density > min_density
 
-출력:
-  - 파일별 검출 이벤트 목록 (t_start, t_end, duration_ms, n_tiny, density_per_sec, rms_at_center)
-  - 도구별 집계 (event count, density 분포)
-  - CSV 저장 옵션
+Output:
+  - File별 검출 이벤트 목록 (t_start, t_end, duration_ms, n_tiny, density_per_sec, rms_at_center)
+  - Engine별 집계 (event count, density 분포)
+  - CSV Save 옵션
 
-사용:
+Usage:
   python scripts/detect_voiced_discontinuity.py                                # samples/today/phaseB_*.wav
   python scripts/detect_voiced_discontinuity.py --dir samples/2026-05-17_norm_experiment
   python scripts/detect_voiced_discontinuity.py --pattern 'phaseB_qwen3tts_*.wav'
-  python scripts/detect_voiced_discontinuity.py --verbose                      # 파일별 이벤트 출력
+  python scripts/detect_voiced_discontinuity.py --verbose                      # File별 이벤트 Output
   python scripts/detect_voiced_discontinuity.py --csv out.csv                  # 이벤트 CSV
 """
 from __future__ import annotations
@@ -38,15 +38,15 @@ DEFAULT_SAMPLES_DIR = PROJECT_ROOT / "samples" / "today"
 
 
 def upward_zero_crossings(wav: np.ndarray) -> np.ndarray:
-    """음→양 zero crossing sample 인덱스 (linear interpolation 없음 — 정수 idx)."""
+    """음→양 zero crossing sample index (linear interpolation 없음 — 정수 idx)."""
     s = np.sign(wav)
     s[s == 0] = 1  # treat exact zero as positive
     return np.where(np.diff(s) > 0)[0] + 1
 
 
 def rolling_local_median(arr: np.ndarray, half_window: int) -> np.ndarray:
-    """각 인덱스 i 의 [i-half_window, i+half_window] 윈도우 median.
-    edge 는 가능한 만큼만 사용."""
+    """각 index i 의 [i-half_window, i+half_window] 윈도우 median.
+    edge 는 가능한 만큼만 use."""
     n = len(arr)
     out = np.empty(n, dtype=np.float64)
     for i in range(n):
@@ -57,7 +57,7 @@ def rolling_local_median(arr: np.ndarray, half_window: int) -> np.ndarray:
 
 
 def frame_rms(wav: np.ndarray, sr: int, hop_ms: float = 5.0, win_ms: float = 20.0) -> tuple[np.ndarray, np.ndarray]:
-    """프레임 RMS trajectory. 반환: (rms_per_frame, frame_center_sample_idx)."""
+    """frame RMS trajectory. return: (rms_per_frame, frame_center_sample_idx)."""
     hop = int(sr * hop_ms / 1000)
     win = int(sr * win_ms / 1000)
     half = win // 2
@@ -70,7 +70,7 @@ def frame_rms(wav: np.ndarray, sr: int, hop_ms: float = 5.0, win_ms: float = 20.
 
 
 def rms_at_sample(sample_idx: int, rms_arr: np.ndarray, centers: np.ndarray) -> float:
-    """주어진 sample idx 에 가장 가까운 프레임의 RMS."""
+    """주어진 sample idx 에 가장 가까운 frame의 RMS."""
     if len(centers) == 0:
         return 0.0
     j = int(np.argmin(np.abs(centers - sample_idx)))
@@ -280,18 +280,18 @@ def write_csv(results: list[dict], out: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dir", default=None, help=f"기준 디렉토리 (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
-    ap.add_argument("--pattern", default=None, help="glob pattern (절대경로 또는 --dir 기준 상대). default = phaseB_*.wav")
-    ap.add_argument("--verbose", action="store_true", help="파일별 이벤트 상세 출력")
-    ap.add_argument("--csv", default=None, help="이벤트 CSV 출력 경로")
+    ap.add_argument("--dir", default=None, help=f"기준 directory (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
+    ap.add_argument("--pattern", default=None, help="glob pattern (absolutePath 또는 --dir 기준 relative). default = phaseB_*.wav")
+    ap.add_argument("--verbose", action="store_true", help="File별 이벤트 상세 Output")
+    ap.add_argument("--csv", default=None, help="이벤트 CSV Output Path")
     # detection params
-    ap.add_argument("--tiny-ratio", type=float, default=0.4, help="tiny cycle 기준 (local_median × this) (기본 0.4)")
-    ap.add_argument("--half-window", type=int, default=20, help="local median 윈도우 (cycle 단위, ±) (기본 20)")
-    ap.add_argument("--gap-ms", type=float, default=50.0, help="인접 tiny cycle 그룹 gap (ms) (기본 50)")
-    ap.add_argument("--max-dur-ms", type=float, default=50.0, help="이벤트 max duration (기본 50)")
-    ap.add_argument("--min-density", type=float, default=200.0, help="최소 density (count/sec) (기본 200)")
-    ap.add_argument("--rms-quantile", type=float, default=0.50, help="voiced 판정 RMS quantile (기본 0.50 = p50)")
-    ap.add_argument("--min-cycles", type=int, default=3, help="이벤트 최소 tiny cycle 수 (기본 3)")
+    ap.add_argument("--tiny-ratio", type=float, default=0.4, help="tiny cycle 기준 (local_median × this) (Default 0.4)")
+    ap.add_argument("--half-window", type=int, default=20, help="local median 윈도우 (cycle 단위, ±) (Default 20)")
+    ap.add_argument("--gap-ms", type=float, default=50.0, help="인접 tiny cycle 그룹 gap (ms) (Default 50)")
+    ap.add_argument("--max-dur-ms", type=float, default=50.0, help="이벤트 max duration (Default 50)")
+    ap.add_argument("--min-density", type=float, default=200.0, help="Min density (count/sec) (Default 200)")
+    ap.add_argument("--rms-quantile", type=float, default=0.50, help="voiced 판정 RMS quantile (Default 0.50 = p50)")
+    ap.add_argument("--min-cycles", type=int, default=3, help="이벤트 Min tiny cycle 수 (Default 3)")
     args = ap.parse_args()
 
     base_dir = Path(args.dir) if args.dir else DEFAULT_SAMPLES_DIR

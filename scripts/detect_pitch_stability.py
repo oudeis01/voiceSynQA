@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
 """Phase B' Tier 3 — pitch stability + sub-harmonic split 검출.
 
-배경: 사용자 청취 발견 — "스펙트럼 갈라짐" 현상.
+배경: use자 청취 발견 — "Spectrum 갈라짐" 현상.
   - 고음역대에서 두드러짐
-  - 단일 파일 내 톤 상승 순간 강화
-  - VoxCPM2·Qwen3-TTS 양쪽에서 norm6/9 합성 후 두드러짐 → 두 도구 공통 artifact
+  - single File 내 톤 상승 순간 강화
+  - VoxCPM2·Qwen3-TTS 양쪽에서 norm6/9 Synthesis 후 두드러짐 → 두 Engine shared artifact
 
-이 스크립트는 두 signature 측정:
+이 script는 두 signature Measurement:
   (A) Sub-harmonic split (= period doubling): cycle period 가 local median 의 ~2배 (1.7+ ratio) 인 cycle 들의 cluster
   (B) F0 jitter: 짧은 윈도우 cycle period 의 coefficient of variation (CV)
 
-두 signature 가 voiced region 안에서 발생 + 가능하면 F0 segment (low/high pitch) 별로 비교.
+두 signature 가 voiced region 안에서 발생 + 가능하면 F0 segment (low/high pitch) 별로 Comparison.
 
 알고리즘:
   1. Upward zero-crossing → cycle period 시퀀스
   2. 각 cycle 의 ±20 cycle local median = F0 추정 (samples/cycle, 변환: sr/period = F0 Hz)
-  3. "doubled cycle" = period > doubled_ratio (기본 1.7) × local_median
+  3. "doubled cycle" = period > doubled_ratio (Default 1.7) × local_median
   4. gap_ms 이내 인접 doubled cycle 그룹 → split event candidate
   5. 필터: duration < max_dur_ms (긴 분절은 자연 transition), n_doubled >= min_cycles, voiced (RMS > p50)
   6. F0 segmentation: voiced cycles 의 F0 분포에서 low/high split (median 기준) → 각 segment 에서 jitter 계산
 
-출력:
-  - 파일별: split event list, mean F0 (low/high segment), mean jitter (low/high segment), max F0
-  - 도구별 집계: split events/file, jitter ratio (high/low)
+Output:
+  - File별: split event list, mean F0 (low/high segment), mean jitter (low/high segment), max F0
+  - Engine별 집계: split events/file, jitter ratio (high/low)
 
-사용:
+Usage:
   python scripts/detect_pitch_stability.py                                    # samples/today/phaseB_*
   python scripts/detect_pitch_stability.py --dir samples/2026-05-17_norm_experiment
   python scripts/detect_pitch_stability.py --pattern 'phaseB_qwen3tts_*.wav' --verbose
@@ -330,11 +330,11 @@ def write_csv(results: list[dict], out: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dir", default=None, help=f"기준 디렉토리 (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
-    ap.add_argument("--pattern", default=None, help="glob (절대 또는 --dir 기준 상대). default = phaseB_*.wav")
+    ap.add_argument("--dir", default=None, help=f"기준 directory (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
+    ap.add_argument("--pattern", default=None, help="glob (absolute 또는 --dir 기준 relative). default = phaseB_*.wav")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--csv", default=None)
-    ap.add_argument("--doubled-ratio", type=float, default=1.7, help="period doubling 기준 (기본 1.7×local_median)")
+    ap.add_argument("--doubled-ratio", type=float, default=1.7, help="period doubling 기준 (Default 1.7×local_median)")
     ap.add_argument("--half-window", type=int, default=20)
     ap.add_argument("--gap-ms", type=float, default=50.0)
     ap.add_argument("--max-dur-ms", type=float, default=150.0)

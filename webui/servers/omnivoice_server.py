@@ -52,10 +52,10 @@ def _load_model():
     if _model is not None:
         return
     from omnivoice import OmniVoice
-    print(f"[omnivoice_server] 모델 로딩 ({MODEL_REPO}, {DEVICE}, {DTYPE})...")
+    print(f"[omnivoice_server] Model loading ({MODEL_REPO}, {DEVICE}, {DTYPE})...")
     t0 = time.time()
     _model = OmniVoice.from_pretrained(MODEL_REPO, device_map=DEVICE, dtype=DTYPE)
-    print(f"[omnivoice_server] 로드 완료 ({time.time() - t0:.1f}s)")
+    print(f"[omnivoice_server] Load complete ({time.time() - t0:.1f}s)")
 
 
 def _unload_model():
@@ -64,14 +64,14 @@ def _unload_model():
         del _model
         _model = None
         torch.cuda.empty_cache()
-        print("[omnivoice_server] 모델 언로드 완료.")
+        print("[omnivoice_server] Model unloaded.")
 
 
 # ── FastAPI app ────────────────────────────────────────────────────────
 app = FastAPI(
     title="OmniVoice server",
     version="1.0.0",
-    description="OmniVoice voice_clone / voice_design 생성 서버 (port 8001)",
+    description="OmniVoice voice_clone / voice_design server (port 8001)",
 )
 
 
@@ -150,31 +150,31 @@ def status() -> dict:
 def load() -> dict:
     """Load model into VRAM. Skip if already loaded."""
     if _model is not None:
-        return {"ok": True, "message": "이미 로드됨."}
+        return {"ok": True, "message": "Already loaded."}
     try:
         _load_model()
     except Exception as e:
-        raise HTTPException(500, f"모델 로드 실패: {e}")
-    return {"ok": True, "message": "로드 완료."}
+        raise HTTPException(500, f"Model load failed: {e}")
+    return {"ok": True, "message": "Load complete."}
 
 
 @app.post("/unload")
 def unload() -> dict:
     """Remove model from VRAM."""
     _unload_model()
-    return {"ok": True, "message": "언로드 완료."}
+    return {"ok": True, "message": "Unload complete."}
 
 
 @app.post("/generate", response_model=GenerateResponse)
 def generate(req: GenerateRequest) -> GenerateResponse:
     if _model is None:
-        raise HTTPException(503, "모델이 로드되지 않았습니다. POST /load 를 먼저 호출하세요.")
+        raise HTTPException(503, "Model not loaded. Call POST /load first.")
 
     if req.mode == "voice_clone":
         if not req.ref_audio_path:
-            raise HTTPException(400, "voice_clone 모드에는 ref_audio_path 가 필요합니다.")
+            raise HTTPException(400, "voice_clone mode requires ref_audio_path.")
         if not Path(req.ref_audio_path).exists():
-            raise HTTPException(404, f"ref_audio_path 파일 없음: {req.ref_audio_path}")
+            raise HTTPException(404, f"ref_audio_path File not found: {req.ref_audio_path}")
 
     # set seed
     if req.seed is not None:
@@ -202,7 +202,7 @@ def generate(req: GenerateRequest) -> GenerateResponse:
                 guidance_scale=req.guidance_scale,
             )
     except Exception as e:
-        raise HTTPException(500, f"생성 실패: {e}")
+        raise HTTPException(500, f"Generation failed: {e}")
 
     elapsed = time.time() - t0
     wav_np = _tensor_to_numpy(audio)

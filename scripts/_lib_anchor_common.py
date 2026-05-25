@@ -1,11 +1,11 @@
-"""anchor·phase 헬퍼 공통 유틸. 각 도구별 스크립트가 import.
+"""anchor·phase helper common utilities. Each tool script imports this.
 
-YAML SSoT 페르소나 (personas/character_01.yaml) 로딩 + 도구별 instruction 결합.
+Loading YAML SSoT persona (personas/character_01.yaml) + combining tool-specific instructions.
 
-핵심 원칙:
-- dialogue 텍스트는 페르소나 YAML의 `dialogues:` 한 곳에만 정의.
-- 도구별 prefix/suffix는 `tools.<name>:` 블록.
-- 합성 시 `combine_voxcpm2_input(persona, dialogue_key, emotion)` 등으로 결합.
+Core principles:
+- dialogue text is defined only in the persona YAML's `dialogues:` section.
+- tool-specific prefix/suffix are in the `tools.<name>:` block.
+- for synthesis, combine via `combine_voxcpm2_input(persona, dialogue_key, emotion)` etc.
 """
 from __future__ import annotations
 
@@ -33,11 +33,11 @@ def load_persona(path: str | Path | None = None) -> dict[str, Any]:
 
 
 def get_dialogue(persona: dict, key: str) -> str:
-    """dialogues SSoT lookup. 키 누락 시 명시적 에러."""
+    """Dialogues SSoT lookup. Raises explicit error on missing key."""
     dialogues = persona["dialogues"]
     if key not in dialogues:
         raise SystemExit(
-            f"[persona] dialogue key 누락: {key!r}\n  사용 가능: {sorted(dialogues.keys())}"
+            f"[persona] dialogue key missing: {key!r}\n  Available: {sorted(dialogues.keys())}"
         )
     return dialogues[key]
 
@@ -49,8 +49,8 @@ def get_tool_config(persona: dict, tool: str) -> dict:
 # ============================================================
 # Per-tool input combination
 # ============================================================
-# 각 도구의 합성 입력 형식이 다르므로 별도 함수.
-# emotion 이 None 이면 base 만 사용 (anchor 합성용).
+# Separate functions for each engine's different input format.
+# If emotion is None, use base only (for anchor synthesis).
 
 def combine_voxcpm2_input(
     persona: dict,
@@ -58,10 +58,10 @@ def combine_voxcpm2_input(
     emotion: str | None = None,
     description_override: str | None = None,
 ) -> tuple[str, str]:
-    """VoxCPM2 입력: (full_text, description_used). full_text = "({desc})[TAG] {dialogue}".
+    """VoxCPM2 input: (full_text, description_used). full_text = "({desc})[TAG] {dialogue}".
 
-    paralinguistic_tags: emotion 별 [sigh]/[laughter] 등을 dialogue 앞에 prefix.
-    태그가 null 이거나 필드 자체가 없으면 적용 안 함.
+    Paralinguistic tags: emotion-specific [sigh]/[laughter] prefix before dialogue.
+    If tag is null or field missing, skip.
     """
     tool_cfg = get_tool_config(persona, "voxcpm2")
     vd = tool_cfg["voice_design"]
@@ -73,7 +73,7 @@ def combine_voxcpm2_input(
             mod = (vd.get("emotion_modifiers") or {}).get(emotion, "")
             desc = desc + mod
     dialogue = get_dialogue(persona, dialogue_key)
-    # paralinguistic tag (emotion별 선택적 prefix)
+    # Paralinguistic tag (emotion-specific optional prefix)
     if emotion:
         ptags = vd.get("paralinguistic_tags") or {}
         tag = ptags.get(emotion)
@@ -89,7 +89,7 @@ def combine_qwen3tts_input(
     emotion: str | None = None,
     instruct_override: str | None = None,
 ) -> tuple[str, str, str]:
-    """Qwen3-TTS 입력: (dialogue_text, instruct, instruct_language)."""
+    """Qwen3-TTS input: (dialogue_text, instruct, instruct_language)."""
     tool_cfg = get_tool_config(persona, "qwen3tts")
     vd = tool_cfg["voice_design"]
     if instruct_override is not None:
@@ -108,13 +108,13 @@ def combine_qwen3tts_input(
 def combine_omnivoice_input(
     persona: dict,
     dialogue_key: str,
-    emotion: str | None = None,   # OmniVoice는 emotion_modifiers 없음. nonverbal_tags 용도로만 사용.
+    emotion: str | None = None,   # OmniVoice has no emotion_modifiers. Used only for nonverbal_tags.
     instruct_override: str | None = None,
 ) -> tuple[str, str]:
-    """OmniVoice 입력: (dialogue_text, instruct). emotion modifier 미지원.
+    """OmniVoice input: (dialogue_text, instruct). No emotion modifier support.
 
-    nonverbal_tags: [sigh]/[laughter] 등 공식 지원 in-text 태그를 dialogue 앞에 prefix.
-    태그가 null 이거나 필드 자체가 없으면 적용 안 함.
+    Nonverbal tags: officially supported in-text tags like [sigh]/[laughter] prefix before dialogue.
+    If tag is null or field missing, skip.
     """
     tool_cfg = get_tool_config(persona, "omnivoice")
     vd = tool_cfg["voice_design"]
@@ -123,7 +123,7 @@ def combine_omnivoice_input(
     else:
         instruct = vd["base_instruct"]
     dialogue = get_dialogue(persona, dialogue_key)
-    # nonverbal tag (emotion별 선택적 in-text prefix)
+    # Nonverbal tag (emotion-specific optional in-text prefix)
     if emotion:
         ntags = vd.get("nonverbal_tags") or {}
         tag = ntags.get(emotion)
@@ -143,7 +143,7 @@ def decide_seed(seed_arg: int | None) -> int:
 
 
 def autoname(out_arg: str | None, tool: str, tag: str, seed: int) -> Path:
-    """--out 미지정 시 자동 명명. 같은 base에 대해 _r1, _r2... 증분."""
+    """Auto-name if --out not specified. Increment as _r1, _r2... for same base."""
     if out_arg:
         p = Path(out_arg)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +168,7 @@ def print_summary(wav_path: Path, meta_path: Path, dialogue_text: str, tool: str
     print(f"[ok] wav:  {wav_path}")
     print(f"[ok] meta: {meta_path}")
     print()
-    print("청취 후 만족스러우면 FINAL로 확정 (페르소나 YAML 의 final_anchor 도 업데이트):")
+    print("If satisfied after listening, finalize as FINAL (also update final_anchor in persona YAML):")
     print(f"  cp {wav_path} samples/today/anchor_{tool}_FINAL.wav")
     print(f"  echo '{dialogue_text}' > samples/today/anchor_{tool}_transcript.txt")
 
@@ -178,7 +178,7 @@ def now_iso() -> str:
 
 
 # ============================================================
-# Phase A 헬퍼 (도구별 phaseA_*.py 가 공통 import)
+# Phase A helpers (shared import for per-engine phaseA_*.py)
 # ============================================================
 
 def iterate_phase_a_combinations(
@@ -187,7 +187,7 @@ def iterate_phase_a_combinations(
     variants_filter: list[str] | None = None,
     qsettings_filter: list[str] | None = None,
 ) -> list[tuple[str, str, str]]:
-    """페르소나 YAML 의 phase_targets 와 file_naming.qsettings 를 cross product.
+    """Cross product of persona YAML phase_targets and file_naming.qsettings.
     Returns: list of (emotion, variant, qsetting).
     """
     emotions = persona["phase_targets"]["emotions"]
@@ -211,10 +211,10 @@ def assign_pair_seeds(
     targets: list[tuple[str, str, str]],
     seed_base: int | None = None,
 ) -> dict[tuple[str, str], int]:
-    """(emotion, variant) 쌍 별 시드 할당. qsetting 끼리는 같은 시드 재사용.
+    """Per (emotion, variant) pair seed assignment. Same seed reused across qsettings.
 
-    seed_base 가 None 이면 각 쌍에 랜덤 시드.
-    seed_base 가 정수면 enumerate 순서로 base + idx.
+    If seed_base is None, random seed per pair.
+    If seed_base is int, assign as base + idx in enumerate order.
     """
     pairs: list[tuple[str, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -241,7 +241,7 @@ def phase_a_path(
 ) -> Path:
     """phaseA_{tool}_{char_prefix}_{emotion}_{variant}_{qsetting}.wav.
 
-    Output dir 우선순위: 명시적 base_dir > yaml file_naming.output_dir > DEFAULT_OUT_DIR.
+    Output dir priority: explicit base_dir > yaml file_naming.output_dir > DEFAULT_OUT_DIR.
     """
     char_prefix = persona["character"]["file_prefix"]
     if base_dir is not None:
@@ -262,7 +262,7 @@ def print_phase_plan(
     pair_seeds: dict[tuple[str, str], int],
     persona: dict,
 ) -> None:
-    """dry-run 용. 합성 계획 출력."""
+    """For dry-run. Print synthesis plan."""
     print(f"[phaseA / {tool}] plan — {len(targets)} samples")
     print(f"  char: {persona['character']['id']}  ({persona['character']['name_display']})")
     print(f"  emotions: {persona['phase_targets']['emotions']}")
@@ -278,11 +278,11 @@ def print_phase_plan(
 
 
 # ============================================================
-# Phase B 헬퍼 (도구별 phaseB_*.py 가 공통 import)
+# Phase B helpers (shared import for per-engine phaseB_*.py)
 # ============================================================
-# Phase A 와의 차이:
-#   - anchor wav 를 reference 로 사용 (각 도구의 final_anchor.wav)
-#   - 합성 단위: (emotion, variant, qsetting) — Phase A 와 동일하게 yaml 의 quality_settings 모두 동적 순회
+# Differences from Phase A:
+#   - Use anchor wav as reference (each engine's final_anchor.wav)
+#   - Synthesis unit: (emotion, variant, qsetting) — same as Phase A, iterate all yaml quality_settings
 
 def iterate_phase_b_combinations(
     persona: dict,
@@ -290,7 +290,7 @@ def iterate_phase_b_combinations(
     variants_filter: list[str] | None = None,
     qsettings_filter: list[str] | None = None,
 ) -> list[tuple[str, str, str]]:
-    """페르소나 YAML 의 phase_targets × file_naming.qsettings 를 cross product.
+    """Cross product of persona YAML phase_targets and file_naming.qsettings.
     Returns: list of (emotion, variant, qsetting).
     """
     emotions = persona["phase_targets"]["emotions"]
@@ -314,8 +314,8 @@ def assign_pair_seeds_phase_b(
     targets: list[tuple[str, str, str]],
     seed_base: int | None = None,
 ) -> dict[tuple[str, str], int]:
-    """(emotion, variant) 쌍별 시드 할당. qsetting 끼리는 같은 시드 재사용
-    → qsetting 비교가 시드 노이즈에 영향 안 받음 (Phase A 의 assign_pair_seeds 와 동일 정책).
+    """Per (emotion, variant) pair seed assignment. Same seed reused across qsettings
+    => qsetting comparison unaffected by seed noise (same policy as Phase A assign_pair_seeds).
     """
     pairs: list[tuple[str, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -342,9 +342,9 @@ def phase_b_path(
 ) -> Path:
     """phaseB_{tool}_{char_prefix}_{emotion}_{variant}_{qsetting}{suffix}.wav.
 
-    Output dir / filename suffix 는 yaml `file_naming.output_dir` / `output_suffix`
-    가 있으면 우선 사용. 없으면 기존 동작 (DEFAULT_OUT_DIR, suffix 없음).
-    명시적 `base_dir` 인자는 yaml override 보다 우선.
+    Output dir / filename suffix from yaml `file_naming.output_dir` / `output_suffix`
+    Use if present. Otherwise fall back to legacy behavior (DEFAULT_OUT_DIR, no suffix).
+    Explicit `base_dir` argument takes priority over yaml override.
     """
     char_prefix = persona["character"]["file_prefix"]
     fn = persona.get("file_naming", {}) or {}
@@ -363,10 +363,10 @@ def phase_b_path(
 
 
 def resolve_anchor(persona: dict, tool: str) -> tuple[Path, str]:
-    """도구의 FINAL anchor wav 경로 + transcript 텍스트 반환.
+    """Return engine's FINAL anchor wav path + transcript text.
 
-    YAML의 tools.<tool>.final_anchor.wav 가 프로젝트 루트 기준 상대 경로면 절대화.
-    transcript_key 로 dialogues 에서 텍스트 lookup.
+    If YAML tools.<tool>.final_anchor.wav is relative to project root, convert to absolute.
+    Look up text in dialogues by transcript_key.
     """
     tool_cfg = get_tool_config(persona, tool)
     fa = tool_cfg["final_anchor"]
@@ -387,7 +387,7 @@ def print_phase_b_plan(
     anchor_wav: Path,
     ref_text: str,
 ) -> None:
-    """Phase B dry-run plan 출력."""
+    """Print Phase B dry-run plan."""
     print(f"[phaseB / {tool}] plan — {len(targets)} samples")
     print(f"  char: {persona['character']['id']}  ({persona['character']['name_display']})")
     print(f"  emotions: {persona['phase_targets']['emotions']}")
@@ -399,7 +399,7 @@ def print_phase_b_plan(
     anchor_exists = anchor_wav.exists()
     print(f"  anchor exists: {anchor_exists}")
     if not anchor_exists:
-        print(f"  [warn] anchor wav 없음. Phase B 실행 시 에러 예상.")
+        print(f"  [warn] No anchor wav. Phase B will likely error.")
     print()
     print("  sample list:")
     for emo, var, qset in targets:

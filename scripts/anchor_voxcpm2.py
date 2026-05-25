@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""VoxCPM2 anchor 생성 헬퍼.
+"""VoxCPM2 anchor generation helper.
 
 conda env: voxcpm_batch
 
-기본 동작: 페르소나 YAML 의 tools.voxcpm2.voice_design.base_description + dialogues.anchor 로 합성.
-재 iteration / 다른 dialogue 합성 시 옵션으로 override.
+Default operation: combines persona YAML's tools.voxcpm2.voice_design.base_description + dialogues.anchor.
+For re-iteration or synthesizing different dialogues, options can override.
 
-사용:
-  python scripts/anchor_voxcpm2.py                              # 기본 (anchor dialogue + base_description)
-  python scripts/anchor_voxcpm2.py --seed 42
-  python scripts/anchor_voxcpm2.py --dialogue happy_v1           # 다른 대사
-  python scripts/anchor_voxcpm2.py --emotion happy               # description 에 happy modifier 적용
-  python scripts/anchor_voxcpm2.py --description "..."           # description 직접 override
-  python scripts/anchor_voxcpm2.py --text "..."                  # dialogue 자체 직접 override
-  python scripts/anchor_voxcpm2.py --cfg 2.5 --timesteps 16      # 최대 품질 설정
-  python scripts/anchor_voxcpm2.py --list                        # dialogue 키 목록
+Usage:
+   python scripts/anchor_voxcpm2.py                              # default (anchor dialogue + base_description)
+   python scripts/anchor_voxcpm2.py --seed 42
+   python scripts/anchor_voxcpm2.py --dialogue happy_v1           # different dialogue
+   python scripts/anchor_voxcpm2.py --emotion happy               # apply happy modifier to description
+   python scripts/anchor_voxcpm2.py --description "..."           # directly override description
+   python scripts/anchor_voxcpm2.py --text "..."                  # directly override dialogue
+   python scripts/anchor_voxcpm2.py --cfg 2.5 --timesteps 16      # maximum quality setting
+   python scripts/anchor_voxcpm2.py --list                        # list dialogue keys
 """
 from __future__ import annotations
 
@@ -34,17 +34,17 @@ TOOL = "voxcpm2"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dialogue", default="anchor", help="dialogues 키 (기본: anchor)")
+    ap.add_argument("--dialogue", default="anchor", help="Dialogues key (default: anchor)")
     ap.add_argument("--emotion", default=None,
-                    help="emotion_modifier 적용 (neutral/calm/happy/angry). 기본: None (modifier 없음)")
-    ap.add_argument("--description", default=None, help="description 직접 override (base + modifier 무시)")
-    ap.add_argument("--text", default=None, help="dialogue 직접 override (dialogues 사전 무시)")
-    ap.add_argument("--seed", type=int, default=None, help="torch 시드 (미지정 시 랜덤)")
-    ap.add_argument("--cfg", type=float, default=2.0, help="cfg_value (기본 2.0, max 2.5)")
-    ap.add_argument("--timesteps", type=int, default=10, help="inference_timesteps (기본 10, max 16)")
-    ap.add_argument("--out", default=None, help="출력 wav 경로 (미지정 시 자동 명명)")
-    ap.add_argument("--persona", default=None, help="페르소나 YAML 경로 override")
-    ap.add_argument("--list", action="store_true", help="dialogue 키 목록 출력 후 종료")
+                    help="Apply emotion modifier (neutral/calm/happy/angry). Default: None (modifier 없음)")
+    ap.add_argument("--description", default=None, help="description direct override (base + modifier 무시)")
+    ap.add_argument("--text", default=None, help="Direct dialogue override (dialogues 사전 무시)")
+    ap.add_argument("--seed", type=int, default=None, help="Torch seed (default: random)")
+    ap.add_argument("--cfg", type=float, default=2.0, help="cfg_value (Default 2.0, max 2.5)")
+    ap.add_argument("--timesteps", type=int, default=10, help="inference_timesteps (Default 10, max 16)")
+    ap.add_argument("--out", default=None, help="Output WAV path (default: auto-named)")
+    ap.add_argument("--persona", default=None, help="Persona YAML path override")
+    ap.add_argument("--list", action="store_true", help="List dialogue keys and exit")
     args = ap.parse_args()
 
     persona = load_persona(args.persona)

@@ -1,25 +1,25 @@
 """
-app_pipeline1.py -- Pipeline 1: Anchor 생성 WebUI
-실행 환경: omnivoice (gradio 6.x 포함)
-포트: 7861
+app_pipeline1.py -- Pipeline 1: Anchor Generation WebUI
+Runtime: omnivoice (includes Gradio 6.x)
+Port: 7861
 
-기능:
-  - 3개 TTS 도구 (OmniVoice, Qwen3-TTS, VoxCPM2) 탭 구성
-  - 도구별 명시적 VRAM Load/Unload 관리 (RTX 4080 16GB 고려)
-  - 공통 캐릭터/감정/발화 텍스트 입력 (탭 간 공유)
-  - 생성 후 QA (CER + Loudness + 선택적 SIM)
-  - Anchor 저장 (메타데이터 v2.0 JSON 포함)
-  - 타이머 (start/pause/stop, net elapsed)
-  - 세션 로그
+Features:
+  - 3 TTS engine tabs (OmniVoice, Qwen3-TTS, VoxCPM2)
+  - Per-engine VRAM Load/Unload management (RTX 4080 16GB)
+  - Shared character/emotion/dialogue input across tabs
+  - Post-generation QA (CER + Loudness + optional SIM)
+  - Anchor save (with metadata v2.0 JSON)
+  - Timer (start/pause/stop, net elapsed)
+  - Session log
 
-VRAM 가이드:
-  OmniVoice  ~2.0 GB  -- QA 서버와 동시 가능
-  Qwen3-TTS  ~4.2 GB  -- 단독 사용 권장
-  VoxCPM2    ~5.5 GB  -- 단독 사용 권장
+VRAM guide:
+  OmniVoice  ~2.0 GB  -- can run alongside QA server
+  Qwen3-TTS  ~4.2 GB  -- standalone recommended
+  VoxCPM2    ~5.5 GB  -- standalone recommended
 
-실행:
+Usage:
   bash webui/start_servers.sh pipeline1
-또는 직접:
+Or directly:
   conda run -n omnivoice python -m uvicorn \\
       webui.frontend.app_pipeline1:demo --port 7861
 """
@@ -42,7 +42,7 @@ from webui.shared import client, metadata as meta_lib
 from webui.shared.server_panel import build_server_panel
 
 
-# ── 내부 헬퍼 ─────────────────────────────────────────────────────────
+# ── Internal helpers ─────────────────────────────────────────────────────────
 
 def _fmt_elapsed(total_seconds: float) -> str:
     total_seconds = max(0, int(total_seconds))
@@ -66,15 +66,15 @@ def _auto_start_timer(ts: dict) -> dict:
 def _svc_label(name: str, h: dict) -> str:
     loaded = h.get("model_loaded", False)
     alive  = h.get("ok", False)
-    if not alive: return f"{name}: ❌ 오프라인"
-    if loaded:    return f"{name}: ✅ 로드됨"
-    return f"{name}: ⚠️ 미로드"
+    if not alive: return f"{name}: ❌ offline"
+    if loaded:    return f"{name}: ✅ loaded"
+    return f"{name}: ⚠️ not loaded"
 
 
-# ── 서버 상태 ─────────────────────────────────────────────────────────
+# ── Server status ─────────────────────────────────────────────────────────
 
 def refresh_all_status():
-    """4개 서비스 상태 일괄 조회."""
+    """Query status of all 4 services."""
     ov  = client.health("omnivoice")
     q3t = client.health("qwen3tts")
     vox = client.health("voxcpm")
@@ -93,40 +93,40 @@ def refresh_all_status():
 def _do_load(svc: str) -> str:
     try:
         r = client._post(f"{client.base_url(svc)}/load", {})
-        return r.get("message", "로드 완료")
+        return r.get("message", "Load complete")
     except Exception as e:
-        return f"오류: {e}"
+        return f"Error: {e}"
 
 
 def _do_unload(svc: str) -> str:
     try:
         r = client._post(f"{client.base_url(svc)}/unload", {})
-        return r.get("message", "언로드 완료")
+        return r.get("message", "Unload complete")
     except Exception as e:
-        return f"오류: {e}"
+        return f"Error: {e}"
 
 
-# ── 타이머 ────────────────────────────────────────────────────────────
+# ── Timer ────────────────────────────────────────────────────────────
 
 def timer_start(ts: dict):
     if ts.get("running"):
-        return ts, _fmt_elapsed(ts.get("accumulated", 0)), "이미 실행 중."
+        return ts, _fmt_elapsed(ts.get("accumulated", 0)), "Already running."
     ns = dict(ts)
     ns["running"]  = True
     ns["start_ts"] = time.time()
     ns["events"].append({"event": "start", "ts": meta_lib.now_iso()})
-    return ns, _fmt_elapsed(ns.get("accumulated", 0)), "타이머 시작."
+    return ns, _fmt_elapsed(ns.get("accumulated", 0)), "Timer Start."
 
 
 def timer_pause(ts: dict):
     if not ts.get("running"):
-        return ts, _fmt_elapsed(ts.get("accumulated", 0)), "실행 중이 아닙니다."
+        return ts, _fmt_elapsed(ts.get("accumulated", 0)), "Not running."
     ns = dict(ts)
     ns["accumulated"] = ts.get("accumulated", 0) + (time.time() - ts["start_ts"])
     ns["running"]  = False
     ns["start_ts"] = None
     ns["events"].append({"event": "pause", "ts": meta_lib.now_iso()})
-    return ns, _fmt_elapsed(ns["accumulated"]), "일시정지."
+    return ns, _fmt_elapsed(ns["accumulated"]), "Paused."
 
 
 def timer_stop(ts: dict):
@@ -136,15 +136,15 @@ def timer_stop(ts: dict):
         ns["running"]  = False
         ns["start_ts"] = None
     ns["events"].append({"event": "stop", "ts": meta_lib.now_iso()})
-    return ns, _fmt_elapsed(ns.get("accumulated", 0)), "정지."
+    return ns, _fmt_elapsed(ns.get("accumulated", 0)), "Stopped."
 
 
 def timer_reset(_ts: dict):
     ns = {"running": False, "start_ts": None, "accumulated": 0.0, "events": []}
-    return ns, "00:00", "초기화."
+    return ns, "00:00", "Reset."
 
 
-# ── 생성 -- OmniVoice ─────────────────────────────────────────────────
+# ── Generate -- OmniVoice ─────────────────────────────────────────────────
 
 def generate_omnivoice(
     text: str,
@@ -160,7 +160,7 @@ def generate_omnivoice(
     attempt_state: int,
 ):
     """
-    반환 (9값):
+    Returns (9 values):
       audio_path, elapsed_str, timer_state, attempt_state, msg,
       active_path, active_tool, active_mode, active_params
     """
@@ -168,11 +168,11 @@ def generate_omnivoice(
               timer_state, attempt_state, "", None, "omnivoice", mode, {})
 
     if not text.strip():
-        return _EMPTY[:-4] + ("❌ 발화 텍스트를 입력하세요.",) + _EMPTY[-4:]
+        return _EMPTY[:-4] + ("❌ Enter dialogue text.",) + _EMPTY[-4:]
 
     if mode == "voice_clone" and not (ref_audio and ref_audio.strip()
                                       and Path(ref_audio.strip()).exists()):
-        return _EMPTY[:-4] + ("❌ voice_clone: ref_audio_path 가 필요합니다.",) + _EMPTY[-4:]
+        return _EMPTY[:-4] + ("❌ voice_clone: ref_audio_path is required.",) + _EMPTY[-4:]
 
     seed = int(seed_val) if seed_val is not None and str(seed_val).strip() else None
     timer_state = _auto_start_timer(timer_state)
@@ -187,13 +187,13 @@ def generate_omnivoice(
         )
     except Exception as e:
         return (None, _fmt_elapsed(_get_net_elapsed(timer_state)),
-                timer_state, attempt_state, f"❌ 생성 실패: {e}",
+                timer_state, attempt_state, f"❌ Generation failed: {e}",
                 None, "omnivoice", mode, {})
 
     audio_path = result.get("audio_path")
     elapsed_s  = result.get("elapsed_seconds", 0)
     duration_s = result.get("duration_seconds", 0)
-    msg = f"✅ OmniVoice 생성 완료 ({elapsed_s:.1f}s 합성, {duration_s:.1f}s 오디오) — attempt #{attempt_state}"
+    msg = f"✅ OmniVoice Generate Complete ({elapsed_s:.1f}s synthesis, {duration_s:.1f}s audio) — attempt #{attempt_state}"
     params = {
         "model": "k2-fsa/OmniVoice",
         "num_step": int(num_step), "guidance_scale": float(guidance_scale),
@@ -206,7 +206,7 @@ def generate_omnivoice(
             audio_path, "omnivoice", mode, params)
 
 
-# ── 생성 -- Qwen3-TTS ─────────────────────────────────────────────────
+# ── Generate -- Qwen3-TTS ─────────────────────────────────────────────────
 
 def generate_qwen3tts(
     text: str,
@@ -221,7 +221,7 @@ def generate_qwen3tts(
 ):
     if not text.strip():
         return (None, _fmt_elapsed(_get_net_elapsed(timer_state)),
-                timer_state, attempt_state, "❌ 발화 텍스트를 입력하세요.",
+                timer_state, attempt_state, "❌ Enter dialogue text.",
                 None, "qwen3tts", "voice_design", {})
 
     seed = int(seed_val) if seed_val is not None and str(seed_val).strip() else None
@@ -235,13 +235,13 @@ def generate_qwen3tts(
         )
     except Exception as e:
         return (None, _fmt_elapsed(_get_net_elapsed(timer_state)),
-                timer_state, attempt_state, f"❌ 생성 실패: {e}",
+                timer_state, attempt_state, f"❌ Generation failed: {e}",
                 None, "qwen3tts", "voice_design", {})
 
     audio_path = result.get("audio_path")
     elapsed_s  = result.get("elapsed_seconds", 0)
     duration_s = result.get("duration_seconds", 0)
-    msg = f"✅ Qwen3-TTS 생성 완료 ({elapsed_s:.1f}s 합성, {duration_s:.1f}s 오디오) — attempt #{attempt_state}"
+    msg = f"✅ Qwen3-TTS Generate Complete ({elapsed_s:.1f}s synthesis, {duration_s:.1f}s audio) — attempt #{attempt_state}"
     params = {
         "model": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
         "temperature": float(temperature), "top_k": int(top_k), "top_p": float(top_p), "seed": seed,
@@ -251,7 +251,7 @@ def generate_qwen3tts(
             audio_path, "qwen3tts", "voice_design", params)
 
 
-# ── 생성 -- VoxCPM2 ───────────────────────────────────────────────────
+# ── Generate -- VoxCPM2 ───────────────────────────────────────────────────
 
 def generate_voxcpm(
     text: str,
@@ -266,10 +266,10 @@ def generate_voxcpm(
 ):
     if not text.strip():
         return (None, _fmt_elapsed(_get_net_elapsed(timer_state)),
-                timer_state, attempt_state, "❌ 발화 텍스트를 입력하세요.",
+                timer_state, attempt_state, "❌ Enter dialogue text.",
                 None, "voxcpm", "voice_design", {})
 
-    # description + dialogue 조합 (VoxCPM2 고유 형식)
+    # description + dialogue combination (VoxCPM2 format)
     full_text = (description.strip() + "\n\n" + text.strip()) if description.strip() else text.strip()
 
     ref_path = None
@@ -277,7 +277,7 @@ def generate_voxcpm(
     if use_ref:
         if not ref_wav or not ref_wav.strip() or not Path(ref_wav.strip()).exists():
             return (None, _fmt_elapsed(_get_net_elapsed(timer_state)),
-                    timer_state, attempt_state, "❌ reference WAV 경로 없음.",
+                    timer_state, attempt_state, "❌ Reference WAV path missing.",
                     None, "voxcpm", "voice_clone", {})
         ref_path = ref_wav.strip()
         mode = "voice_clone"
@@ -293,13 +293,13 @@ def generate_voxcpm(
         )
     except Exception as e:
         return (None, _fmt_elapsed(_get_net_elapsed(timer_state)),
-                timer_state, attempt_state, f"❌ 생성 실패: {e}",
+                timer_state, attempt_state, f"❌ Generation failed: {e}",
                 None, "voxcpm", mode, {})
 
     audio_path = result.get("audio_path")
     elapsed_s  = result.get("elapsed_seconds", 0)
     duration_s = result.get("duration_seconds", 0)
-    msg = f"✅ VoxCPM2 생성 완료 ({elapsed_s:.1f}s 합성, {duration_s:.1f}s 오디오) — attempt #{attempt_state}"
+    msg = f"✅ VoxCPM2 Generate Complete ({elapsed_s:.1f}s synthesis, {duration_s:.1f}s audio) — attempt #{attempt_state}"
     params = {
         "model": "openbmb/VoxCPM2",
         "description": description.strip(),
@@ -311,7 +311,7 @@ def generate_voxcpm(
             audio_path, "voxcpm", mode, params)
 
 
-# ── QA (Pipeline 1용: CER + Loudness, SIM 선택) ───────────────────────
+# ── QA (Pipeline 1: CER + Loudness, optional SIM) ───────────────────────
 
 def run_qa_p1(
     audio_path: Optional[str],
@@ -320,11 +320,11 @@ def run_qa_p1(
     sim_enabled: bool,
     ref_sim_path: str,
 ):
-    """CER + Loudness 필수 실행. SIM은 sim_enabled=True 이고 ref 경로가 있을 때만."""
+    """CER + Loudness mandatory. SIM only when sim_enabled=True and ref path exists."""
     if not audio_path or not Path(audio_path).exists():
-        return None, None, "❌ 생성된 오디오가 없습니다."
+        return None, None, "❌ No generated audio available."
     if not text.strip():
-        return None, None, "❌ 발화 텍스트가 없습니다."
+        return None, None, "❌ No dialogue text available."
 
     results: dict = {}
     msgs: list[str] = []
@@ -336,7 +336,7 @@ def run_qa_p1(
         cer_icon = "✅" if wer_r.get("passed") else "❌"
         msgs.append(f"{cer_icon} CER {wer_r.get('cer', '?'):.3f}")
     except Exception as e:
-        msgs.append(f"❌ CER 오류: {e}")
+        msgs.append(f"❌ CER Error: {e}")
 
     # Loudness
     try:
@@ -349,13 +349,13 @@ def run_qa_p1(
         tgt_str  = f"{lufs_tgt:.0f}" if isinstance(lufs_tgt, float) else str(lufs_tgt)
         msgs.append(f"{norm_icon} LUFS {lufs_str} → {tgt_str}")
     except Exception as e:
-        msgs.append(f"❌ Loudness 오류: {e}")
+        msgs.append(f"❌ Loudness Error: {e}")
 
-    # SIM (선택)
+    # SIM (optional)
     if sim_enabled:
         ref_p = (ref_sim_path or "").strip()
         if not ref_p or not Path(ref_p).exists():
-            msgs.append("⚠️ SIM: ref 파일 없음 — 건너뜀")
+            msgs.append("⚠️ SIM: no ref file — skipped")
         else:
             try:
                 sim_r = client.qa_sim(audio_path=audio_path, ref_anchor_path=ref_p)
@@ -363,7 +363,7 @@ def run_qa_p1(
                 sim_icon = "✅" if sim_r.get("passed") else "❌"
                 msgs.append(f"{sim_icon} SIM {sim_r.get('score', '?'):.4f}")
             except Exception as e:
-                msgs.append(f"❌ SIM 오류: {e}")
+                msgs.append(f"❌ SIM Error: {e}")
 
     # all_passed
     passes = []
@@ -371,11 +371,11 @@ def run_qa_p1(
     if "speaker_sim"  in results: passes.append(results["speaker_sim"].get("passed", False))
     results["all_passed"] = all(passes) if passes else False
 
-    summary = "  ".join(msgs) + ("  ✅ 통과" if results["all_passed"] else "  ❌ 미통과")
+    summary = "  ".join(msgs) + ("  ✅ passed" if results["all_passed"] else "  ❌ failed")
     return results, results, summary
 
 
-# ── 저장 ─────────────────────────────────────────────────────────────
+# ── Save ─────────────────────────────────────────────────────────────
 
 def save_anchor(
     active_audio: Optional[str],
@@ -392,18 +392,18 @@ def save_anchor(
     attempt_state: int,
     session_log: list,
 ):
-    """오디오를 지정 경로에 복사, JSON 메타데이터 v2.0 저장."""
+    """Copy audio to specified path, save JSON metadata v2.0."""
     if not active_audio or not Path(active_audio).exists():
-        return None, session_log, "❌ 생성된 오디오가 없습니다."
+        return None, session_log, "❌ No generated audio available."
     if not save_path_str.strip():
-        return None, session_log, "❌ 저장 경로를 입력하세요."
+        return None, session_log, "❌ Enter save path."
 
     final_path = Path(save_path_str.strip())
     if not final_path.is_absolute():
         final_path = _ROOT / final_path
     final_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # normalized 오디오가 있으면 그것 사용
+    # normalized Use audio if available
     src = active_audio
     if qa_state:
         norm_wav = (qa_state.get("loudness") or {}).get("normalized_wav")
@@ -411,7 +411,7 @@ def save_anchor(
             src = norm_wav
     shutil.copy2(src, final_path)
 
-    # duration / sample_rate 읽기
+    # Read duration / sample_rate
     try:
         import soundfile as sf
         info = sf.info(str(final_path))
@@ -419,7 +419,7 @@ def save_anchor(
     except Exception:
         duration, sr = 0.0, 24000
 
-    # 메타데이터 v2.0 빌드
+    # Build metadata v2.0
     instruct = (active_params or {}).get("instruct", "")
     m = meta_lib.build_base(
         tool=active_tool or "unknown",
@@ -438,18 +438,18 @@ def save_anchor(
                          if k not in ("instruct",)},
     )
 
-    # anchor_ref 블록 (voice_clone 시 ref 경로 기록)
+    # anchor_ref block (record ref path for voice_clone)
     if active_mode == "voice_clone":
         ref_wav = (active_params or {}).get("ref_audio_path") \
                or (active_params or {}).get("reference_wav_path")
         if ref_wav and Path(ref_wav).exists():
             meta_lib.add_anchor_ref(m, anchor_wav=ref_wav)
 
-    # QA 블록
+    # QA block
     if qa_state:
         meta_lib.add_qa(m, qa_block=qa_state)
 
-    # Timer 블록
+    # Timer block
     net_elapsed = _get_net_elapsed(timer_state)
     session_id = f"{time.strftime('%Y-%m-%d')}_{char_id}_{emotion}"
     meta_lib.add_timer(
@@ -462,7 +462,7 @@ def save_anchor(
 
     json_path = meta_lib.save(m, final_path)
 
-    # 세션 로그 행
+    # Session log row
     qa_wer_r = (qa_state or {}).get("wer", {})
     qa_lud_r = (qa_state or {}).get("loudness", {})
     log_row = [
@@ -474,120 +474,120 @@ def save_anchor(
         "✅" if (qa_state or {}).get("all_passed") else "—",
     ]
     new_log = [log_row] + (session_log or [])
-    msg = f"✅ 저장 완료\n  오디오: {final_path}\n  JSON:  {json_path}"
+    msg = f"✅ Save Complete\n  audio: {final_path}\n  JSON:  {json_path}"
     return str(final_path), new_log, msg
 
 
-# ── Gradio 앱 빌드 ────────────────────────────────────────────────────
+# ── Gradio App Builder ────────────────────────────────────────────────────
 
 def build_app():
     INIT_TIMER = {"running": False, "start_ts": None, "accumulated": 0.0, "events": []}
 
     with gr.Blocks(
-        title="Pipeline 1 — Anchor 생성",
+        title="Pipeline 1 — Anchor Generation",
         theme=gr.themes.Default(primary_hue="green"),
     ) as app:
 
-        # ── 공유 State ────────────────────────────────────────────────
+        # ── Shared State ────────────────────────────────────────────────
         timer_st         = gr.State(dict(INIT_TIMER))
         attempt_st       = gr.State(1)
-        active_audio_st  = gr.State(None)    # 현재 QA/저장 대상 경로
+        active_audio_st  = gr.State(None)    # Current QA/save target path
         active_tool_st   = gr.State("")
         active_mode_st   = gr.State("")
         active_params_st = gr.State({})
         qa_result_st     = gr.State(None)
 
-        # ── 헤더 ──────────────────────────────────────────────────────
-        gr.Markdown("# 🎙 Pipeline 1 — Anchor 생성 WebUI")
+        # ── Header ──────────────────────────────────────────────────────
+        gr.Markdown("# 🎙 Pipeline 1 — Anchor Generation WebUI")
 
-        # 서버 관리 패널 (시작/중지/로드/언로드 통합)
+        # Server management panel (start/stop/load/unload)
         build_server_panel()
 
         gr.Markdown("---")
 
-        # ── 공통 입력 ─────────────────────────────────────────────────
-        gr.Markdown("### 📝 공통 입력 (탭 간 공유)")
+        # ── Shared Input ─────────────────────────────────────────────────
+        gr.Markdown("### 📝 Shared Input (across tabs)")
         with gr.Row():
             char_id_in = gr.Textbox(label="character_id", value="char_01", scale=1)
             emotion_in = gr.Textbox(label="emotion",      value="neutral",  scale=1)
             variant_in = gr.Textbox(label="variant",      value="v1",       scale=1)
         dialogue_in = gr.Textbox(
-            label="발화 텍스트 (dialogue)",
-            placeholder="안녕하세요, 저는 Lia예요. 편하게 말씀해 주세요.",
+            label="Dialogue text",
+            placeholder="Hello, I'm Lia. Please feel free to talk to me.",
             lines=3,
         )
 
-        # ── 타이머 ────────────────────────────────────────────────────
+        # ── Timer ────────────────────────────────────────────────────
         with gr.Row():
-            gr.Markdown("### ⏱ 타이머")
+            gr.Markdown("### ⏱ Timer")
         with gr.Row():
-            t_start_btn   = gr.Button("▶ 시작",     size="sm", scale=1)
-            t_pause_btn   = gr.Button("⏸ 일시정지", size="sm", scale=1)
-            t_stop_btn    = gr.Button("⏹ 정지",     size="sm", scale=1)
-            t_reset_btn   = gr.Button("↺ 초기화",   size="sm", scale=1)
-            elapsed_box   = gr.Textbox(value="00:00", label="경과 시간 (net)", interactive=False, scale=2)
+            t_start_btn   = gr.Button("▶ Start",     size="sm", scale=1)
+            t_pause_btn   = gr.Button("⏸ Pause", size="sm", scale=1)
+            t_stop_btn    = gr.Button("⏹ Stop",     size="sm", scale=1)
+            t_reset_btn   = gr.Button("↺ Reset",   size="sm", scale=1)
+            elapsed_box   = gr.Textbox(value="00:00", label="Elapsed time (net)", interactive=False, scale=2)
             timer_msg_box = gr.Textbox(label="", interactive=False, scale=2, max_lines=1)
 
         gr.Markdown("---")
 
-        # ── 도구 탭 ────────────────────────────────────────────────────
-        gr.Markdown("### 🔧 도구 선택")
+        # ── Engine tabs ────────────────────────────────────────────────────
+        gr.Markdown("### 🔧 Engine Selection")
 
         with gr.Tabs():
 
             # ──────────────────────────────────────────────────────────
-            # OmniVoice 탭
+            # OmniVoice tab
             # ──────────────────────────────────────────────────────────
             with gr.Tab("🔵 OmniVoice"):
                 with gr.Row():
-                    ov_load_btn   = gr.Button("🔺 OmniVoice 로드",  variant="primary", scale=2)
-                    ov_unload_btn = gr.Button("🔻 언로드", variant="secondary", scale=1)
+                    ov_load_btn   = gr.Button("🔺 OmniVoice Load",  variant="primary", scale=2)
+                    ov_unload_btn = gr.Button("🔻 Unload", variant="secondary", scale=1)
                     ov_svc_msg    = gr.Textbox(label="", interactive=False, scale=3)
 
                 ov_mode_radio = gr.Radio(
                     choices=["voice_design", "voice_clone"],
                     value="voice_design",
-                    label="모드",
-                    info="voice_design = instruct 기반 신규 음성 | voice_clone = ref 오디오 복제",
+                    label="Mode",
+                    info="voice_design = new voice from instruct | voice_clone = clone from ref audio",
                 )
                 ov_instruct_in = gr.Textbox(
-                    label="instruct (음성 스타일)",
+                    label="Instruct (voice style)",
                     value="female, teenager, high pitch, soft tone, Korean",
                     lines=2,
                 )
 
-                # voice_clone 전용 필드 (초기: 숨김)
+                # voice_clone fields (initially hidden)
                 with gr.Column(visible=False) as ov_clone_col:
-                    gr.Markdown("**voice_clone 전용**")
+                    gr.Markdown("**voice_clone only**")
                     ov_ref_audio_in = gr.Textbox(
                         label="ref_audio_path", placeholder="/path/to/anchor_FINAL.wav"
                     )
                     ov_ref_text_in = gr.Textbox(
-                        label="ref_text (앵커 전사 텍스트)", lines=2
+                        label="ref_text (anchor transcript)", lines=2
                     )
 
                 with gr.Row():
                     ov_num_step_sl = gr.Slider(16, 128, value=64, step=16, label="num_step")
                     ov_cfg_sl      = gr.Slider(1.0, 6.0, value=2.5, step=0.5, label="guidance_scale")
                     ov_speed_sl    = gr.Slider(0.6, 1.4, value=1.0, step=0.05, label="speed")
-                ov_seed_in = gr.Number(label="seed (빈칸=랜덤)", value=None, precision=0)
+                ov_seed_in = gr.Number(label="Seed (blank=random)", value=None, precision=0)
 
-                ov_gen_btn    = gr.Button("🎙 OmniVoice 생성", variant="primary", size="lg")
+                ov_gen_btn    = gr.Button("🎙 OmniVoice Generate", variant="primary", size="lg")
                 ov_gen_msg    = gr.Textbox(label="", interactive=False, max_lines=2)
-                ov_output     = gr.Audio(label="OmniVoice 출력", interactive=False)
-                ov_select_btn = gr.Button("☑ 이 출력 → QA/저장 선택", variant="secondary", size="sm")
+                ov_output     = gr.Audio(label="OmniVoice Output", interactive=False)
+                ov_select_btn = gr.Button("☑ Select for QA/Save", variant="secondary", size="sm")
 
             # ──────────────────────────────────────────────────────────
-            # Qwen3-TTS 탭
+            # Qwen3-TTS tab
             # ──────────────────────────────────────────────────────────
             with gr.Tab("🟣 Qwen3-TTS"):
                 with gr.Row():
-                    q3t_load_btn   = gr.Button("🔺 Qwen3-TTS 로드", variant="primary", scale=2)
-                    q3t_unload_btn = gr.Button("🔻 언로드", variant="secondary", scale=1)
+                    q3t_load_btn   = gr.Button("🔺 Qwen3-TTS Load", variant="primary", scale=2)
+                    q3t_unload_btn = gr.Button("🔻 Unload", variant="secondary", scale=1)
                     q3t_svc_msg    = gr.Textbox(label="", interactive=False, scale=3)
 
                 q3t_instruct_in = gr.Textbox(
-                    label="instruct (음성 스타일)",
+                    label="Instruct (voice style)",
                     value="female, teenager, cheerful, high pitch, Korean",
                     lines=2,
                 )
@@ -597,32 +597,32 @@ def build_app():
                     q3t_temp_sl = gr.Slider(0.1, 2.0, value=0.9, step=0.05, label="temperature")
                     q3t_topk_in = gr.Number(label="top_k", value=50, precision=0, minimum=1)
                     q3t_topp_sl = gr.Slider(0.1, 1.0, value=1.0, step=0.05, label="top_p")
-                q3t_seed_in = gr.Number(label="seed (빈칸=랜덤)", value=None, precision=0)
+                q3t_seed_in = gr.Number(label="Seed (blank=random)", value=None, precision=0)
 
-                q3t_gen_btn    = gr.Button("🎙 Qwen3-TTS 생성", variant="primary", size="lg")
+                q3t_gen_btn    = gr.Button("🎙 Qwen3-TTS Generate", variant="primary", size="lg")
                 q3t_gen_msg    = gr.Textbox(label="", interactive=False, max_lines=2)
-                q3t_output     = gr.Audio(label="Qwen3-TTS 출력", interactive=False)
-                q3t_select_btn = gr.Button("☑ 이 출력 → QA/저장 선택", variant="secondary", size="sm")
+                q3t_output     = gr.Audio(label="Qwen3-TTS Output", interactive=False)
+                q3t_select_btn = gr.Button("☑ Select for QA/Save", variant="secondary", size="sm")
 
             # ──────────────────────────────────────────────────────────
-            # VoxCPM2 탭
+            # VoxCPM2 tab
             # ──────────────────────────────────────────────────────────
             with gr.Tab("🟢 VoxCPM2"):
                 with gr.Row():
-                    vox_load_btn   = gr.Button("🔺 VoxCPM2 로드", variant="primary", scale=2)
-                    vox_unload_btn = gr.Button("🔻 언로드", variant="secondary", scale=1)
+                    vox_load_btn   = gr.Button("🔺 VoxCPM2 Load", variant="primary", scale=2)
+                    vox_unload_btn = gr.Button("🔻 Unload", variant="secondary", scale=1)
                     vox_svc_msg    = gr.Textbox(label="", interactive=False, scale=3)
 
                 vox_desc_in = gr.Textbox(
-                    label="Description (음성 스타일 설명 — dialogue 앞에 자동 prepend)",
+                    label="Description (voice style — auto-prepended before dialogue)",
                     value="A young Korean female with high pitch and soft tone.",
                     lines=2,
-                    info="VoxCPM2 형식: description\\n\\ndialogue 로 조합됩니다.",
+                    info="VoxCPM2 format: combined as description\\n\\ndialogue.",
                 )
 
-                vox_use_ref = gr.Checkbox(label="reference WAV 사용 (voice_clone)", value=False)
+                vox_use_ref = gr.Checkbox(label="Use reference WAV (voice_clone)", value=False)
 
-                # reference 경로 행 (초기: 숨김)
+                # Reference path row (initially hidden)
                 with gr.Row(visible=False) as vox_ref_row:
                     vox_ref_wav_in = gr.Textbox(
                         label="reference_wav_path", placeholder="/path/to/ref.wav", scale=3
@@ -631,58 +631,58 @@ def build_app():
                 with gr.Row():
                     vox_cfg_sl = gr.Slider(1.0, 5.0, value=2.5, step=0.5, label="cfg_value")
                     vox_ts_sl  = gr.Slider(8,   64,  value=32,  step=8,   label="inference_timesteps")
-                vox_seed_in = gr.Number(label="seed (빈칸=랜덤)", value=None, precision=0)
+                vox_seed_in = gr.Number(label="Seed (blank=random)", value=None, precision=0)
 
-                vox_gen_btn    = gr.Button("🎙 VoxCPM2 생성", variant="primary", size="lg")
+                vox_gen_btn    = gr.Button("🎙 VoxCPM2 Generate", variant="primary", size="lg")
                 vox_gen_msg    = gr.Textbox(label="", interactive=False, max_lines=2)
-                vox_output     = gr.Audio(label="VoxCPM2 출력", interactive=False)
-                vox_select_btn = gr.Button("☑ 이 출력 → QA/저장 선택", variant="secondary", size="sm")
+                vox_output     = gr.Audio(label="VoxCPM2 Output", interactive=False)
+                vox_select_btn = gr.Button("☑ Select for QA/Save", variant="secondary", size="sm")
 
         gr.Markdown("---")
 
         # ── QA ────────────────────────────────────────────────────────
         gr.Markdown("### ✅ QA")
         with gr.Row():
-            active_audio_display = gr.Audio(label="선택된 출력", interactive=False, scale=3)
-            active_info_box      = gr.Textbox(label="선택된 도구/모드", interactive=False, scale=2)
+            active_audio_display = gr.Audio(label="Selected Output", interactive=False, scale=3)
+            active_info_box      = gr.Textbox(label="Selected Engine/Mode", interactive=False, scale=2)
 
         with gr.Row():
-            normalize_chk  = gr.Checkbox(label="🔧 Loudness 자동 정규화 (-18 LUFS)", value=True, scale=2)
-            sim_enabled_chk = gr.Checkbox(label="SIM 포함", value=False, scale=1)
+            normalize_chk  = gr.Checkbox(label="🔧 Auto loudness normalization (-18 LUFS)", value=True, scale=2)
+            sim_enabled_chk = gr.Checkbox(label="Include SIM", value=False, scale=1)
 
         with gr.Row(visible=False) as sim_ref_row:
             ref_sim_path_in = gr.Textbox(
-                label="SIM 참조 오디오 경로", placeholder="/path/to/ref_anchor.wav", scale=3
+                label="SIM reference audio path", placeholder="/path/to/ref_anchor.wav", scale=3
             )
 
-        qa_btn     = gr.Button("✅ QA 실행", variant="secondary")
-        qa_json    = gr.JSON(label="QA 결과")
-        qa_msg_box = gr.Textbox(label="QA 요약", interactive=False, max_lines=2)
+        qa_btn     = gr.Button("✅ Run QA", variant="secondary")
+        qa_json    = gr.JSON(label="QA Results")
+        qa_msg_box = gr.Textbox(label="QA Summary", interactive=False, max_lines=2)
 
         gr.Markdown("---")
 
-        # ── 저장 ─────────────────────────────────────────────────────
-        gr.Markdown("### 💾 Anchor 저장")
+        # ── Save ─────────────────────────────────────────────────────
+        gr.Markdown("### 💾 Anchor Save")
         save_path_in = gr.Textbox(
-            label="저장 경로 (절대 또는 프로젝트 상대)",
+            label="Save path (absolute or project-relative)",
             placeholder="portfolio/char_01/neutral_v1_anchor.wav",
         )
-        save_btn = gr.Button("💾 앵커로 저장", variant="primary")
-        save_msg = gr.Textbox(label="저장 결과", interactive=False, lines=3)
+        save_btn = gr.Button("💾 Save as Anchor", variant="primary")
+        save_msg = gr.Textbox(label="Save result", interactive=False, lines=3)
 
-        # ── 세션 로그 ─────────────────────────────────────────────────
+        # ── Session log ─────────────────────────────────────────────────
         gr.Markdown("---")
-        gr.Markdown("### 📋 세션 로그")
+        gr.Markdown("### 📋 Session log")
         session_log_tbl = gr.Dataframe(
-            headers=["파일명", "도구/모드", "감정_variant", "CER", "LUFS raw", "QA"],
+            headers=["Filename", "Engine/Mode", "Emotion/Variant", "CER", "LUFS raw", "QA"],
             datatype=["str", "str", "str", "number", "number", "str"],
             interactive=False,
-            label="이번 세션 저장 이력",
+            label="Session save history",
         )
 
-        # ── 이벤트 연결 ───────────────────────────────────────────────
+        # ── Event wiring ───────────────────────────────────────────────
 
-        # 탭 내 Load/Unload 버튼 (서비스가 이미 실행 중일 때 빠른 접근용)
+        # Tab Load/Unload buttons (quick access when service is already running)
         ov_load_btn.click(fn=lambda: _do_load("omnivoice"),   outputs=[ov_svc_msg])
         ov_unload_btn.click(fn=lambda: _do_unload("omnivoice"), outputs=[ov_svc_msg])
         q3t_load_btn.click(fn=lambda: _do_load("qwen3tts"),   outputs=[q3t_svc_msg])
@@ -690,34 +690,34 @@ def build_app():
         vox_load_btn.click(fn=lambda: _do_load("voxcpm"),     outputs=[vox_svc_msg])
         vox_unload_btn.click(fn=lambda: _do_unload("voxcpm"),   outputs=[vox_svc_msg])
 
-        # 타이머
+        # Timer
         t_start_btn.click(fn=timer_start, inputs=[timer_st], outputs=[timer_st, elapsed_box, timer_msg_box])
         t_pause_btn.click(fn=timer_pause, inputs=[timer_st], outputs=[timer_st, elapsed_box, timer_msg_box])
         t_stop_btn.click( fn=timer_stop,  inputs=[timer_st], outputs=[timer_st, elapsed_box, timer_msg_box])
         t_reset_btn.click(fn=timer_reset, inputs=[timer_st], outputs=[timer_st, elapsed_box, timer_msg_box])
 
-        # OmniVoice 모드 전환 → clone 필드 표시/숨김
+        # OmniVoice mode toggle → show/hide clone fields
         ov_mode_radio.change(
             fn=lambda mode: gr.update(visible=(mode == "voice_clone")),
             inputs=[ov_mode_radio],
             outputs=[ov_clone_col],
         )
 
-        # VoxCPM2 use_ref → reference 행 표시/숨김
+        # VoxCPM2 use_ref → show/hide reference row
         vox_use_ref.change(
             fn=lambda v: gr.update(visible=v),
             inputs=[vox_use_ref],
             outputs=[vox_ref_row],
         )
 
-        # SIM 체크 → ref 경로 행 표시/숨김
+        # SIM checkbox → show/hide ref path row
         sim_enabled_chk.change(
             fn=lambda v: gr.update(visible=v),
             inputs=[sim_enabled_chk],
             outputs=[sim_ref_row],
         )
 
-        # ── OmniVoice 생성 ────────────────────────────────────────────
+        # ── OmniVoice Generate ────────────────────────────────────────────
         def _ov_wrap(text, mode, instruct, ref_audio, ref_text,
                      num_step, cfg, speed, seed, ts, att):
             audio, elapsed_str, new_ts, new_att, msg, active, tool, md, params = \
@@ -727,7 +727,7 @@ def build_app():
                 return (audio, elapsed_str, new_ts, new_att, msg,
                         active, f"{tool} / {md}",
                         active, tool, md, params)
-            # 오류 시: 도구 탭 출력만 갱신, active_* 는 현재값 유지
+            # On error: only update engine tab output, keep active_* values
             return (audio, elapsed_str, new_ts, new_att, msg,
                     gr.update(), gr.update(),
                     gr.update(), gr.update(), gr.update(), gr.update())
@@ -744,12 +744,12 @@ def build_app():
         )
 
         ov_select_btn.click(
-            fn=lambda a: (a, a, "omnivoice / (마지막 모드)"),
+            fn=lambda a: (a, a, "omnivoice / (last mode)"),
             inputs=[ov_output],
             outputs=[active_audio_display, active_audio_st, active_info_box],
         )
 
-        # ── Qwen3-TTS 생성 ────────────────────────────────────────────
+        # ── Qwen3-TTS Generate ────────────────────────────────────────────
         def _q3t_wrap(text, instruct, lang, temp, topk, topp, seed, ts, att):
             audio, elapsed_str, new_ts, new_att, msg, active, tool, md, params = \
                 generate_qwen3tts(text, instruct, lang, temp, topk, topp, seed, ts, att)
@@ -777,7 +777,7 @@ def build_app():
             outputs=[active_audio_display, active_audio_st, active_info_box],
         )
 
-        # ── VoxCPM2 생성 ──────────────────────────────────────────────
+        # ── VoxCPM2 Generate ──────────────────────────────────────────────
         def _vox_wrap(text, desc, use_ref, ref_wav, cfg, ts_steps, seed, ts, att):
             audio, elapsed_str, new_ts, new_att, msg, active, tool, md, params = \
                 generate_voxcpm(text, desc, use_ref, ref_wav, cfg, ts_steps, seed, ts, att)
@@ -816,7 +816,7 @@ def build_app():
             outputs=[qa_json, qa_result_st, qa_msg_box],
         )
 
-        # ── 저장 ─────────────────────────────────────────────────────
+        # ── Save ─────────────────────────────────────────────────────
         save_btn.click(
             fn=save_anchor,
             inputs=[
@@ -833,9 +833,9 @@ def build_app():
 
 demo = build_app()
 
-# ── Gradio 6.x + uvicorn 호환 ─────────────────────────────────────────
-# Gradio 6.x 에서 gr.Blocks 는 ASGI callable 이 아니므로 FastAPI 에 마운트.
-# uvicorn 실행 대상: webui.frontend.app_pipeline1:app
+# ── Gradio 6.x + uvicorn compatibility ─────────────────────────────────────────
+# In Gradio 6.x, gr.Blocks is not ASGI callable, so mount on FastAPI.
+# uvicorn target: webui.frontend.app_pipeline1:app
 from fastapi import FastAPI
 _fastapi = FastAPI()
 app = gr.mount_gradio_app(_fastapi, demo, path="/")

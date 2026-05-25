@@ -35,7 +35,7 @@ SAMPLES_DIR = PROJECT_ROOT / "samples" / "today"
 
 
 def sample_level_diff(wav: np.ndarray) -> dict:
-    """1-sample 진폭 점프. 클릭의 직접 signature."""
+    """1-sample 진폭 점프. 클릭의 direct signature."""
     diff = np.abs(np.diff(wav))
     if len(diff) == 0:
         return {"max_diff": 0.0, "p99_diff": 0.0, "max_diff_idx": -1, "spike_count": 0}
@@ -208,8 +208,8 @@ def collect_files(pattern: str | None) -> list[Path]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--pattern", default=None)
-    ap.add_argument("--verbose", action="store_true", help="파일별 상세 출력")
-    ap.add_argument("--topk", type=int, default=5, help="의심 파일 상위 K (어떤 지표 기준으로든)")
+    ap.add_argument("--verbose", action="store_true", help="File별 상세 Output")
+    ap.add_argument("--topk", type=int, default=5, help="의심 File upper K (어떤 지표 기준으로든)")
     args = ap.parse_args()
 
     files = collect_files(args.pattern)

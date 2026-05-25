@@ -71,7 +71,7 @@ def _get_pid_by_port(port: int) -> Optional[int]:
         return None
 
 
-# ── 공개 API ──────────────────────────────────────────────────────────
+# ── Public API ──────────────────────────────────────────────────────────
 
 def is_running(name: str) -> bool:
     """Check if service is currently running (port occupied)."""
@@ -80,20 +80,20 @@ def is_running(name: str) -> bool:
 
 
 def start_svc(name: str) -> str:
-    """서버 프로세스 기동. 이미 실행 중이면 skip."""
+    """Start server process. Skip if already running."""
     svc = SERVICES.get(name)
     if not svc:
-        return f"[ERROR] 알 수 없는 서비스: {name}"
+        return f"[ERROR] Unknown service: {name}"
 
     port = svc["port"]
     if _get_pid_by_port(port):
-        return f"[skip] {name} 이미 실행 중 (포트 {port})"
+        return f"[skip] {name} already running (port {port})"
 
     python_bin = _CONDA_BASE / "envs" / svc["env"] / "bin" / "python"
     if not python_bin.exists():
         return (
-            f"[ERROR] Python 바이너리 없음: {python_bin}\n"
-            f"  conda env '{svc['env']}' 설치 확인 필요."
+            f"[ERROR] Python binary not found: {python_bin}\n"
+            f"  conda env '{svc['env']}' Please verify installation."
         )
 
     log_dir = _ROOT / "webui" / "logs"
@@ -114,26 +114,26 @@ def start_svc(name: str) -> str:
 
     pid_file = log_dir / f"{name}.pid"
     pid_file.write_text(str(proc.pid))
-    return f"[start] {name} 기동 요청 완료 (PID={proc.pid}, 포트={port})"
+    return f"[start] {name} start requested (PID={proc.pid}, port={port})"
 
 
 def stop_svc(name: str) -> str:
-    """포트 점유 프로세스를 SIGTERM 으로 종료."""
+    """Terminate port-occupying process via SIGTERM."""
     svc = SERVICES.get(name)
     if not svc:
-        return f"[ERROR] 알 수 없는 서비스: {name}"
+        return f"[ERROR] Unknown service: {name}"
 
     port = svc["port"]
     pid = _get_pid_by_port(port)
     if pid is None:
-        return f"[skip] {name} 실행 중이지 않음 (포트 {port})"
+        return f"[skip] {name} not running (port {port})"
 
     try:
         os.kill(pid, signal.SIGTERM)
         pid_file = _ROOT / "webui" / "logs" / f"{name}.pid"
         pid_file.unlink(missing_ok=True)
-        return f"[stop] {name} 종료 요청 완료 (PID={pid})"
+        return f"[stop] {name} stop requested (PID={pid})"
     except ProcessLookupError:
-        return f"[skip] {name} PID {pid} 이미 없음"
+        return f"[skip] {name} PID {pid} already gone"
     except PermissionError:
-        return f"[ERROR] {name} 종료 권한 없음 (PID={pid})"
+        return f"[ERROR] {name} no permission to stop (PID={pid})"

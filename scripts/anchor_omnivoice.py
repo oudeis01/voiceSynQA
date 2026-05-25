@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""OmniVoice anchor 생성 헬퍼.
+"""OmniVoice anchor generation helper.
 
 conda env: omnivoice
 
-기본 동작: 페르소나 YAML 의 tools.omnivoice.voice_design.base_instruct + dialogues.anchor 로 합성.
-중요 fix:
-  - 리턴 wav 가 tensor → torchaudio.save 로 저장 (soundfile 사용 시 duration 0 기록됨)
+Default operation: combines persona YAML's tools.omnivoice.voice_design.base_instruct + dialogues.anchor.
+Important fix:
+   - Returned wav is tensor → saved with torchaudio.save (using soundfile records duration 0)
 
-사용:
-  python scripts/anchor_omnivoice.py                              # 기본
-  python scripts/anchor_omnivoice.py --seed 42
-  python scripts/anchor_omnivoice.py --dialogue happy_v1
-  python scripts/anchor_omnivoice.py --instruct "female, young adult, high pitch"
-  python scripts/anchor_omnivoice.py --num-step 32
-  python scripts/anchor_omnivoice.py --list
+Usage:
+   python scripts/anchor_omnivoice.py                              # default
+   python scripts/anchor_omnivoice.py --seed 42
+   python scripts/anchor_omnivoice.py --dialogue happy_v1
+   python scripts/anchor_omnivoice.py --instruct "female, young adult, high pitch"
+   python scripts/anchor_omnivoice.py --num-step 32
+   python scripts/anchor_omnivoice.py --list
 
-주의:
-  - OmniVoice 는 emotion_modifier 미지원 (한국어 학습 분포 한계). --emotion 인자 없음.
-  - 페르소나 YAML 의 known_limitations 참조.
+Note:
+   - OmniVoice does not support emotion_modifier (due to Korean language training distribution limits). No --emotion argument.
+   - Refer to known_limitations in persona YAML.
 """
 from __future__ import annotations
 
@@ -37,16 +37,16 @@ TOOL = "omnivoice"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dialogue", default="anchor", help="dialogues 키 (기본: anchor)")
+    ap.add_argument("--dialogue", default="anchor", help="Dialogues key (default: anchor)")
     ap.add_argument("--instruct", default=None,
-                    help="instruct 직접 override (미지정 시 페르소나 base_instruct)")
-    ap.add_argument("--text", default=None, help="dialogue 직접 override")
-    ap.add_argument("--seed", type=int, default=None, help="torch 시드 (미지정 시 랜덤)")
+                    help="Direct instruct override (default: persona base_instruct)")
+    ap.add_argument("--text", default=None, help="Direct dialogue override")
+    ap.add_argument("--seed", type=int, default=None, help="Torch seed (default: random)")
     ap.add_argument("--num-step", type=int, default=32, dest="num_step",
-                    help="diffusion steps (기본 32 = 권장 최대)")
-    ap.add_argument("--out", default=None, help="출력 wav 경로 (미지정 시 자동 명명)")
-    ap.add_argument("--persona", default=None, help="페르소나 YAML 경로 override")
-    ap.add_argument("--list", action="store_true", help="dialogue 키 목록 출력 후 종료")
+                    help="Diffusion steps (default 32 = recommended max)")
+    ap.add_argument("--out", default=None, help="Output WAV path (default: auto-named)")
+    ap.add_argument("--persona", default=None, help="Persona YAML path override")
+    ap.add_argument("--list", action="store_true", help="List dialogue keys and exit")
     args = ap.parse_args()
 
     persona = load_persona(args.persona)
@@ -60,10 +60,10 @@ def main() -> int:
         print("[omnivoice] base_instruct:")
         print(f"  {persona['tools']['omnivoice']['voice_design']['base_instruct']!r}")
         print()
-        print("[omnivoice] emotion_modifiers: null (OmniVoice 는 미지원)")
+        print("[omnivoice] emotion_modifiers: null (OmniVoice does not support)")
         return 0
 
-    # dialogue + instruct 결정
+    # Determine dialogue + instruct
     if args.text is not None:
         dialogue = args.text
         instruct = args.instruct if args.instruct is not None else \
@@ -106,14 +106,14 @@ def main() -> int:
     audio = model.generate(text=dialogue, instruct=instruct, num_step=args.num_step)
     elapsed = time.time() - t0
 
-    sr = 24000  # OmniVoice 고정
-    # audio 는 tensor (사용자 fix). list/tuple 또는 단일 tensor.
+    sr = 24000  # OmniVoice fixed
+    # Audio is tensor (user fix). List/tuple or single tensor.
     wav = audio[0] if isinstance(audio, (list, tuple)) else audio
     if hasattr(wav, "dim"):
         if wav.dim() == 1:
             wav_save = wav.unsqueeze(0)
         elif wav.dim() == 2:
-            wav_save = wav  # 이미 [C,T]
+            wav_save = wav  # Already [C,T]
         else:
             wav_save = wav.reshape(1, -1)
         wav_save = wav_save.detach().cpu()

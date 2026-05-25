@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase A — Qwen3-TTS VoiceDesign 단독 합성 (4 감정 × 2 variant × 2 qsetting = 16 wav).
+"""Phase A — Qwen3-TTS VoiceDesign 단독 Synthesis (4 Emotion × 2 variant × 2 qsetting = 16 wav).
 
 conda env: qwen3-tts
 
@@ -7,7 +7,7 @@ conda env: qwen3-tts
 - attn_implementation='sdpa' (flash_attn 빌드 미스매치 회피)
 - base_instruct 가 중국어 → 한국어 dialogue 와 cross-lingual
 
-사용:
+Usage:
   python scripts/phaseA_qwen3tts.py
   python scripts/phaseA_qwen3tts.py --dry-run
   python scripts/phaseA_qwen3tts.py --seed-base 3000
@@ -32,13 +32,13 @@ MODEL_ID = "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 출력")
+    ap.add_argument("--dry-run", action="store_true", dest="dry_run", help="계획만 Output")
     ap.add_argument("--seed-base", type=int, default=None, dest="seed_base",
-                    help="결정적 시드 base")
-    ap.add_argument("--emotion", action="append", default=None, help="감정 필터")
+                    help="결정적 Seed base")
+    ap.add_argument("--emotion", action="append", default=None, help="Emotion 필터")
     ap.add_argument("--variant", action="append", default=None, help="variant 필터")
     ap.add_argument("--qsetting", action="append", default=None, help="qsetting 필터")
-    ap.add_argument("--persona", default=None, help="페르소나 YAML 경로 override")
+    ap.add_argument("--persona", default=None, help="Persona YAML path override")
     args = ap.parse_args()
 
     persona = load_persona(args.persona)
@@ -52,7 +52,7 @@ def main() -> int:
 
     print_phase_plan(TOOL, targets, pair_seeds, persona)
     if args.dry_run:
-        print("\n[dry-run] 종료.")
+        print("\n[dry-run] end.")
         return 0
 
     import torch

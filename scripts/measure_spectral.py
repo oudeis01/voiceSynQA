@@ -33,7 +33,7 @@ DEFAULT_SAMPLES_DIR = PROJECT_ROOT / "samples" / "today"
 
 
 def hf_ratio_and_flatness(wav: np.ndarray, sr: int, hf_cutoff_hz: float = 6000.0) -> tuple[float, float]:
-    """STFT 기반 HF 에너지 비율 + HF spectral flatness."""
+    """STFT 기반 HF Energy 비율 + HF spectral flatness."""
     from scipy.signal import stft
     n_fft = 1024 if sr >= 24000 else 512
     f, _, Z = stft(wav, fs=sr, nperseg=n_fft, noverlap=n_fft // 2, padded=False, boundary=None)
@@ -112,7 +112,7 @@ def measure(path: Path) -> dict:
 
 
 def collect_files(pattern: str, base_dir: Path) -> list[Path]:
-    """pattern: glob 또는 단일 파일. 절대경로 지원, 상대는 base_dir 기준."""
+    """pattern: glob 또는 single File. absolutePath 지원, relative는 base_dir 기준."""
     if Path(pattern).is_absolute():
         if "*" in pattern or "?" in pattern:
             from glob import glob as _glob
@@ -142,9 +142,9 @@ def print_table(rows: list[dict]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pattern", default=None, help="glob pattern (절대경로 또는 --dir 기준 상대). default = anchor_*FINAL*.wav + phaseB_*.wav")
-    ap.add_argument("--dir", default=None, help=f"기준 디렉토리 (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
-    ap.add_argument("--csv", default=None, help="CSV 출력 경로")
+    ap.add_argument("--pattern", default=None, help="glob pattern (absolutePath 또는 --dir 기준 relative). default = anchor_*FINAL*.wav + phaseB_*.wav")
+    ap.add_argument("--dir", default=None, help=f"기준 directory (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
+    ap.add_argument("--csv", default=None, help="CSV Output Path")
     args = ap.parse_args()
 
     base_dir = Path(args.dir) if args.dir else DEFAULT_SAMPLES_DIR

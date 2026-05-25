@@ -256,12 +256,12 @@ def write_csv(results: list[dict], out: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dir", default=None, help=f"기준 디렉토리 (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
-    ap.add_argument("--pattern", default=None, help="glob (절대 또는 --dir 기준). default = phaseB_*.wav")
+    ap.add_argument("--dir", default=None, help=f"기준 directory (default: {DEFAULT_SAMPLES_DIR.relative_to(PROJECT_ROOT)})")
+    ap.add_argument("--pattern", default=None, help="glob (absolute 또는 --dir 기준). default = phaseB_*.wav")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--csv", default=None)
-    ap.add_argument("--burst-threshold", type=float, default=4.0, help="LF energy ratio vs median (기본 4)")
-    ap.add_argument("--dominance-threshold", type=float, default=0.60, help="LF/broadband 비율 (기본 0.60)")
+    ap.add_argument("--burst-threshold", type=float, default=4.0, help="LF energy ratio vs median (Default 4)")
+    ap.add_argument("--dominance-threshold", type=float, default=0.60, help="LF/broadband 비율 (Default 0.60)")
     ap.add_argument("--min-dur-ms", type=float, default=20.0)
     ap.add_argument("--max-dur-ms", type=float, default=200.0)
     ap.add_argument("--head-skip-ms", type=float, default=100.0)

@@ -50,7 +50,7 @@ TARGET_SR = 16_000
 
 
 # ──────────────────────────────────────────────
-# 오디오 로딩
+# Audio loading
 # ──────────────────────────────────────────────
 
 def load_audio(path: Path) -> torch.Tensor:
@@ -64,47 +64,47 @@ def load_audio(path: Path) -> torch.Tensor:
 
 
 # ──────────────────────────────────────────────
-# 모델 로더
+# Model loader
 # ──────────────────────────────────────────────
 
 def load_ecapa2(_device: str):
     from huggingface_hub import hf_hub_download
     # ECAPA2 TorchScript:
-    #   - CUDA: c10::complex<float> 커널 컴파일 실패 (PyTorch 2.11+cu130 비호환)
-    #   - CPU:  첫 forward() 호출 시 JIT 네이티브 커널 컴파일 → 수분 이상 소요
-    # 실용적 사용은 SpeechBrain 권장. ecapa2는 연구/비교 목적으로만 유지.
-    print("[model] ECAPA2 로드 중 (Jenthe/ECAPA2, device=cpu) ...", flush=True)
-    print("[model] ★ 경고: 첫 실행 시 CPU JIT 컴파일로 수분 이상 소요될 수 있음", flush=True)
+    #   - CUDA: c10::complex<float> kernel compilation failed (PyTorch 2.11+cu130 incompatibility)
+    #   - CPU: first forward() call triggers JIT native kernel compilation → several minutes
+    # SpeechBrain recommended for practical use. ecapa2 kept for research/comparison only.
+    print("[model] Loading ECAPA2 (Jenthe/ECAPA2, device=cpu) ...", flush=True)
+    print("[model] WARNING: first run may take several minutes due to CPU JIT compilation", flush=True)
     t0 = time.time()
     mf = hf_hub_download(repo_id="Jenthe/ECAPA2", filename="ecapa2.pt")
     model = torch.jit.load(mf, map_location="cpu")
-    print(f"[model] ECAPA2 완료  ({time.time() - t0:.1f}s, device=cpu)", flush=True)
+    print(f"[model] ECAPA2 loaded  ({time.time() - t0:.1f}s, device=cpu)", flush=True)
     return model
 
 
 def load_speechbrain(device: str):
     from speechbrain.inference.speaker import EncoderClassifier
     savedir = str(Path.home() / ".cache" / "speechbrain" / "spkrec-ecapa-voxceleb")
-    print("[model] SpeechBrain ECAPA-TDNN 로드 중 ...", flush=True)
+    print("[model] Loading SpeechBrain ECAPA-TDNN ...", flush=True)
     t0 = time.time()
     model = EncoderClassifier.from_hparams(
         source="speechbrain/spkrec-ecapa-voxceleb",
         savedir=savedir,
         run_opts={"device": device},
     )
-    print(f"[model] SpeechBrain 완료  ({time.time() - t0:.1f}s, device={device})")
+    print(f"[model] SpeechBrain loaded  ({time.time() - t0:.1f}s, device={device})")
     return model
 
 
 # ──────────────────────────────────────────────
-# Embedding 추출
+# Embedding extraction
 # ──────────────────────────────────────────────
 
 def embed_ecapa2(model, wav: torch.Tensor, _device: str) -> torch.Tensor:
-    """L2-normalized (D,) embedding. 모델이 항상 CPU에 있으므로 device 무시."""
+    """L2-normalized (D,) embedding. Model always on CPU, device ignored."""
     with torch.no_grad():
-        # optimized_execution(False): JIT CPU 커널 최적화 비활성.
-        # 활성화 시 첫 호출에서 수분 이상 행이 걸릴 수 있음 (ECAPA2 README 알려진 문제).
+        # optimized_execution(False): disable JIT CPU kernel optimization.
+        # When enabled, first call may hang for minutes (ECAPA2 README known issue).
         with torch.jit.optimized_execution(False):
             emb = model(wav)    # (1, D), CPU float32
     return F.normalize(emb.float().squeeze(0), dim=0)  # (D,)
@@ -126,11 +126,11 @@ def cosine(a: torch.Tensor, b: torch.Tensor) -> float:
 
 
 # ──────────────────────────────────────────────
-# 파일 목록 해석 (glob / 디렉토리 / 파일)
+# File list interpretation (glob / directory / file)
 # ──────────────────────────────────────────────
 
 def resolve_files(patterns: list[str]) -> list[Path]:
-    """Glob 패턴, 디렉토리, 직접 파일 경로 모두 지원. .wav만. 중복 제거."""
+    """Support glob patterns, directories, or direct file paths. .wav only. Deduplicate."""
     seen: set[Path] = set()
     result: list[Path] = []
 
@@ -141,7 +141,7 @@ def resolve_files(patterns: list[str]) -> list[Path]:
         elif path.is_file() and path.suffix.lower() == ".wav":
             matches = [path]
         else:
-            # glob 패턴 처리
+            # Glob pattern processing
             raw = sorted(glob.glob(p, recursive=True))
             matches = [Path(m) for m in raw if Path(m).suffix.lower() == ".wav"]
 
@@ -155,7 +155,7 @@ def resolve_files(patterns: list[str]) -> list[Path]:
 
 
 # ──────────────────────────────────────────────
-# Embedding 캐시 빌드
+# Build embedding cache
 # ──────────────────────────────────────────────
 
 def build_cache(
@@ -163,7 +163,7 @@ def build_cache(
     models: dict,
     device: str,
 ) -> dict[Path, dict[str, torch.Tensor]]:
-    """모든 파일에 대한 embedding을 미리 계산. key = resolved Path."""
+    """Pre-compute embeddings for all files. Key = resolved path."""
     cache: dict[Path, dict[str, torch.Tensor]] = {}
     n = len(files)
     for i, f in enumerate(files, 1):
@@ -175,12 +175,12 @@ def build_cache(
         if "speechbrain" in models:
             embs["speechbrain"] = embed_speechbrain(models["speechbrain"], wav)
         cache[f.resolve()] = embs
-    print(f"  embedding [{n:3d}/{n}]  완료{' ' * 50}")
+    print(f"  embedding [{n:3d}/{n}]  complete{' ' * 50}")
     return cache
 
 
 # ──────────────────────────────────────────────
-# 출력 헬퍼
+# Output helpers
 # ──────────────────────────────────────────────
 
 def _fmt(v: Optional[float], w: int = 7) -> str:
@@ -219,11 +219,11 @@ def write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
-    print(f"\n  CSV 저장 → {path}")
+    print(f"\n  CSV saved → {path}")
 
 
 # ──────────────────────────────────────────────
-# 모드 1: anchor (--ref 1개)
+# Mode 1: anchor (--ref 1)
 # ──────────────────────────────────────────────
 
 def run_anchor(
@@ -254,7 +254,7 @@ def run_anchor(
     rows.sort(key=lambda r: r["mean"], reverse=True)
     means = [r["mean"] for r in rows]
 
-    # 상대 임계값 계산
+    # Relative threshold calculation
     rel_thr: Optional[float] = None
     if relative_k is not None and means:
         s = _stats(means)
@@ -262,7 +262,7 @@ def run_anchor(
 
     eff_thr = threshold if threshold is not None else rel_thr
 
-    # ── 테이블 출력 ──
+    # ── Table output ──
     m_cols = [f"sim_{m}" for m in model_names]
     name_w = max((len(r["file"]) for r in rows), default=20)
     name_w = min(name_w, 65)
@@ -314,7 +314,7 @@ def run_anchor(
 
 
 # ──────────────────────────────────────────────
-# 모드 2: multi-anchor (--ref 2개+)
+# Mode 2: multi-anchor (--ref 2+)
 # ──────────────────────────────────────────────
 
 def run_multi_anchor(
@@ -351,7 +351,7 @@ def run_multi_anchor(
 
     rows.sort(key=lambda r: r["mean_all"], reverse=True)
 
-    # ── 테이블 출력 ──
+    # ── Table output ──
     if len(model_names) == 1:
         sim_cols = [f"sim_{r.name}" for r in refs]
     else:
@@ -402,7 +402,7 @@ def run_multi_anchor(
 
 
 # ──────────────────────────────────────────────
-# 모드 3: all-pairs (--ref 없음)
+# Mode 3: all-pairs (--ref none)
 # ──────────────────────────────────────────────
 
 def run_all_pairs(
@@ -429,7 +429,7 @@ def run_all_pairs(
     rows.sort(key=lambda r: r["mean"], reverse=True)
     means = [r["mean"] for r in rows]
 
-    # ── 테이블 출력 ──
+    # ── Table output ──
     m_cols = [f"sim_{m}" for m in model_names]
     name_w = max(
         (max(len(r["file_a"]), len(r["file_b"])) for r in rows),
@@ -459,8 +459,8 @@ def run_all_pairs(
     print_stats(means, threshold)
 
     if means:
-        print(f"\n  최고 유사:  {rows[0]['file_a']}  ↔  {rows[0]['file_b']}  ({rows[0]['mean']:.4f})")
-        print(f"  최저 유사:  {rows[-1]['file_a']}  ↔  {rows[-1]['file_b']}  ({rows[-1]['mean']:.4f})")
+        print(f"\n  Most similar:  {rows[0]['file_a']}  ↔  {rows[0]['file_b']}  ({rows[0]['mean']:.4f})")
+        print(f"  Least similar:  {rows[-1]['file_a']}  ↔  {rows[-1]['file_b']}  ({rows[-1]['mean']:.4f})")
 
     if out_csv:
         fields = ["file_a", "file_b"] + m_cols + ["mean"]
@@ -478,74 +478,74 @@ def main() -> int:
     )
     ap.add_argument(
         "--ref", action="append", default=[], metavar="WAV",
-        help="Reference/anchor 파일 (반복 가능). "
-             "0개=all-pairs, 1개=anchor, 2개+=multi-anchor.",
+        help="Reference/anchor file (repeatable). "
+             "0=all-pairs, 1=anchor, 2+=multi-anchor.",
     )
     ap.add_argument(
         "--files", action="append", default=[], metavar="PATTERN",
-        help="비교 대상 파일 — glob 패턴 또는 디렉토리 경로 (반복 가능).",
+        help="Target files — glob pattern or directory path (repeatable).",
     )
     ap.add_argument(
         "--model", default="speechbrain", choices=["speechbrain", "ecapa2", "both"],
-        help="사용 모델 (기본: speechbrain). ecapa2/both 는 첫 실행 시 CPU JIT 컴파일로 수분 소요.",
+        help="Model to use (default: speechbrain). ecapa2/both requires CPU JIT compilation on first run.",
     )
     ap.add_argument(
         "--threshold", type=float, default=None,
-        help="절대 임계값. 이 값 이상이면 pass로 표시.",
+        help="Absolute threshold. Values at or above are marked as pass.",
     )
     ap.add_argument(
         "--relative-k", type=float, default=None, dest="relative_k",
         metavar="K",
-        help="상대 임계값: mean − K×std (anchor 모드 전용). 예: --relative-k 1.5",
+        help="Relative threshold: mean - K*std (anchor mode only). E.g. --relative-k 1.5",
     )
     ap.add_argument(
         "--out", default=None, metavar="CSV",
-        help="CSV 저장 경로. 미지정 시 저장 안 함.",
+        help="CSV save path. Not saved if omitted.",
     )
     ap.add_argument(
         "--device", default=None,
-        help="cuda / cpu (기본: 자동감지).",
+        help="cuda / cpu (default: auto-detect).",
     )
     args = ap.parse_args()
 
     # ── device ──
     device = args.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
-    # "cuda" → "cuda:0" 정규화 (SpeechBrain이 "cuda" 파싱 불가)
+    # "cuda" → "cuda:0" normalization (SpeechBrain cannot parse "cuda")
     if device == "cuda":
         device = "cuda:0"
 
     # ── model names ──
     model_names = ["ecapa2", "speechbrain"] if args.model == "both" else [args.model]
 
-    # ecapa2 경고
+    # ecapa2 warning
     if "ecapa2" in model_names:
         print(
-            "[경고] ecapa2 선택됨: PyTorch 2.11+cu130 환경에서 CUDA 비호환 (complex 커널).\n"
-            "       CPU 모드로 전환되나 첫 inference 시 JIT 컴파일로 수분 이상 걸릴 수 있음.\n"
-            "       빠른 평가를 원하면 --model speechbrain 권장.",
+            "[WARNING] ecapa2 selected: CUDA incompatible with PyTorch 2.11+cu130 (complex kernel).\n"
+            "       Switching to CPU mode, but first inference may take several minutes due to JIT compilation.\n"
+            "       For fast evaluation, --model speechbrain is recommended.",
             flush=True,
         )
 
-    # ── ref 파일 확인 ──
+    # ── Reference file check ──
     ref_files: list[Path] = []
     for r in args.ref:
         rp = Path(r)
         if not rp.exists():
-            print(f"[error] --ref 파일 없음: {r}", file=sys.stderr)
+            print(f"[error] --ref file not found: {r}", file=sys.stderr)
             return 1
         ref_files.append(rp)
 
-    # ── target 파일 해석 ──
+    # ── Target file interpretation ──
     if not args.files:
-        print("[error] --files 를 하나 이상 지정해주세요.", file=sys.stderr)
+        print("[error] Please specify at least one --files.", file=sys.stderr)
         return 1
     target_files = resolve_files(args.files)
     if not target_files:
-        print(f"[error] --files 패턴에 일치하는 .wav 파일 없음: {args.files}", file=sys.stderr)
+        print(f"[error] No .wav files match --files pattern: {args.files}", file=sys.stderr)
         return 1
 
-    # all-pairs 모드에서는 ref가 없으므로 target만
-    # 다른 모드에서는 ref도 embed 필요
+    # In all-pairs mode, no ref so only targets
+    # In other modes, ref also needs embedding
     all_unique: list[Path] = []
     seen_res: set[Path] = set()
     for f in ref_files + target_files:
@@ -562,24 +562,24 @@ def main() -> int:
           f"unique={len(all_unique)}  device={device}  model={args.model}",
           flush=True)
 
-    # ── 모델 로드 ──
+    # ── Model loading ──
     models: dict = {}
     t0 = time.time()
     if "ecapa2" in model_names:
         models["ecapa2"] = load_ecapa2(device)
     if "speechbrain" in model_names:
         models["speechbrain"] = load_speechbrain(device)
-    print(f"[speaker_sim]  모델 로드 완료  ({time.time()-t0:.1f}s)\n", flush=True)
+    print(f"[speaker_sim]  Model loaded  ({time.time()-t0:.1f}s)\n", flush=True)
 
-    # ── embedding 캐시 ──
-    print(f"[speaker_sim]  embedding 추출 ({len(all_unique)} 파일) ...", flush=True)
+    # ── embedding cache ──
+    print(f"[speaker_sim]  Extracting embeddings ({len(all_unique)} File) ...", flush=True)
     t0 = time.time()
     cache = build_cache(all_unique, models, device)
-    print(f"[speaker_sim]  embedding 완료  ({time.time()-t0:.1f}s)", flush=True)
+    print(f"[speaker_sim]  Embeddings complete  ({time.time()-t0:.1f}s)", flush=True)
 
     out_csv = Path(args.out) if args.out else None
 
-    # ── 모드 분기 ──
+    # ── Mode dispatch ──
     if n_ref == 0:
         run_all_pairs(target_files, cache, model_names, args.threshold, out_csv)
     elif n_ref == 1:

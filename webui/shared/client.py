@@ -24,8 +24,8 @@ _PORTS: dict[str, int] = {
 }
 
 _HOST = "http://localhost"
-_DEFAULT_TIMEOUT = 120  # 생성 요청용 (초)
-_STATUS_TIMEOUT  = 5    # 상태 확인용
+_DEFAULT_TIMEOUT = 120  # generation request timeout (seconds)
+_STATUS_TIMEOUT  = 5    # status check timeout
 
 
 def base_url(service: str) -> str:
@@ -64,7 +64,7 @@ def all_health() -> dict[str, dict]:
 
 
 def is_alive(service: str) -> bool:
-    """서비스가 응답 중인지 bool 반환."""
+    """Return True if service is responding."""
     result = health(service)
     return result.get("ok", False)
 
@@ -77,7 +77,7 @@ def qa_wer(
     threshold_cer: float = 0.08,
     language: str = "ko",
 ) -> dict:
-    """Whisper WER/CER 계산."""
+    """Compute WER/CER via Whisper."""
     return _post(f"{base_url('qa')}/wer", {
         "audio_path": audio_path,
         "reference_text": reference_text,
@@ -91,7 +91,7 @@ def qa_sim(
     ref_anchor_path: str,
     threshold: float = 0.70,
 ) -> dict:
-    """SpeechBrain speaker similarity 계산."""
+    """Compute speaker similarity via SpeechBrain."""
     return _post(f"{base_url('qa')}/sim", {
         "audio_path": audio_path,
         "ref_anchor_path": ref_anchor_path,
@@ -105,7 +105,7 @@ def qa_loudness(
     normalize: bool = True,
     peak_ceiling_dbfs: float = -1.0,
 ) -> dict:
-    """Loudness 측정 + (normalize=True 시) 자동 정규화."""
+    """Measure loudness; auto-normalize if normalize=True."""
     return _post(f"{base_url('qa')}/loudness", {
         "audio_path": audio_path,
         "target_lufs": target_lufs,
@@ -124,7 +124,7 @@ def qa_run_all(
     normalize: bool = True,
     language: str = "ko",
 ) -> dict:
-    """WER + SIM + Loudness 순차 실행. 완성된 qa 블록 반환."""
+    """Run WER + SIM + Loudness sequentially. Return complete QA block."""
     return _post(f"{base_url('qa')}/run_all", {
         "audio_path": audio_path,
         "reference_text": reference_text,
@@ -151,7 +151,7 @@ def omnivoice_generate(
     seed: Optional[int] = None,
     out_path: Optional[str] = None,
 ) -> dict:
-    """OmniVoice 음성 생성 (voice_clone / voice_design)."""
+    """OmniVoice speech generation (voice_clone / voice_design)."""
     return _post(f"{base_url('omnivoice')}/generate", {
         "text": text,
         "mode": mode,
@@ -187,7 +187,7 @@ def qwen3tts_generate(
     max_new_tokens: int = 2048,
     out_path: Optional[str] = None,
 ) -> dict:
-    """Qwen3-TTS 음성 생성 (voice_design 전용)."""
+    """Qwen3-TTS speech generation (voice_design only)."""
     return _post(f"{base_url('qwen3tts')}/generate", {
         "text": text,
         "instruct": instruct,
@@ -209,7 +209,7 @@ def qwen3tts_unload() -> dict:
     return _post(f"{base_url('qwen3tts')}/unload", {})
 
 
-# ── VoxCPM2 서버 ──────────────────────────────────────────────────────
+# ── VoxCPM2 server ──────────────────────────────────────────────────────
 
 def voxcpm_generate(
     text: str,
@@ -219,8 +219,8 @@ def voxcpm_generate(
     seed: Optional[int] = None,
     out_path: Optional[str] = None,
 ) -> dict:
-    """VoxCPM2 음성 생성 (voice_design / voice_clone).
-    text = description_text + "\\n\\n" + dialogue 형식 권장.
+    """VoxCPM2 speech generation (voice_design / voice_clone).
+    Recommended format: text = description_text + "\\n\\n" + dialogue.
     """
     return _post(f"{base_url('voxcpm')}/generate", {
         "text": text,

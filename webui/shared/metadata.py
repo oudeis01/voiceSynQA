@@ -104,8 +104,8 @@ def add_anchor_ref(
     anchor_wav: str | Path,
 ) -> dict:
     """
-    anchor_ref 블록 추가 (voice_clone 모드 전용).
-    동명 .json 파일이 존재하면 자동 참조.
+    Add anchor_ref block (voice_clone mode only).
+    Auto-reference if same-name .json file exists.
     """
     anchor_path = Path(anchor_wav)
     json_path = anchor_path.with_suffix(".json")
@@ -119,8 +119,8 @@ def add_anchor_ref(
 
 def add_qa(meta: dict, *, qa_block: dict) -> dict:
     """
-    qa 블록 추가.
-    qa_block: qa_server /run_all 응답 그대로 전달.
+    Add QA block.
+    qa_block: pass raw qa_server /run_all response.
     """
     meta["qa"] = qa_block
     return meta
@@ -135,8 +135,8 @@ def add_timer(
     events: list[dict],
 ) -> dict:
     """
-    timer 블록 추가.
-    net_elapsed_seconds: pause 구간 제외 순수 작업 시간 (단가 계산 기준).
+    Add timer block.
+    net_elapsed_seconds: pure work time excluding pause intervals (basis for unit pricing).
     """
     meta["timer"] = {
         "session_id": session_id,
@@ -147,10 +147,10 @@ def add_timer(
     return meta
 
 
-# ── 저장 ──────────────────────────────────────────────────────────────
+# ── Persistence ──────────────────────────────────────────────────────────────
 
 def save(meta: dict, wav_path: str | Path) -> Path:
-    """WAV와 동명 JSON 저장. 경로 반환."""
+    """Save JSON alongside WAV. Return path."""
     json_path = Path(wav_path).with_suffix(".json")
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
@@ -158,7 +158,7 @@ def save(meta: dict, wav_path: str | Path) -> Path:
 
 
 def load(wav_path: str | Path) -> Optional[dict]:
-    """WAV와 동명 JSON 로드. 없으면 None."""
+    """Load JSON alongside WAV. Return None if missing."""
     json_path = Path(wav_path).with_suffix(".json")
     if not json_path.exists():
         return None

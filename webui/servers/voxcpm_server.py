@@ -53,11 +53,11 @@ def _load_model():
     if _model is not None:
         return
     from voxcpm import VoxCPM
-    print(f"[voxcpm_server] 모델 로딩 ({MODEL_REPO})...")
+    print(f"[voxcpm_server] Model loading ({MODEL_REPO})...")
     t0 = time.time()
     _model = VoxCPM.from_pretrained(MODEL_REPO, load_denoiser=False)
     _model_sr = _model.tts_model.sample_rate
-    print(f"[voxcpm_server] 로드 완료 ({time.time() - t0:.1f}s), SR={_model_sr}")
+    print(f"[voxcpm_server] Load complete ({time.time() - t0:.1f}s), SR={_model_sr}")
 
 
 def _unload_model():
@@ -67,13 +67,13 @@ def _unload_model():
         _model = None
         _model_sr = None
         torch.cuda.empty_cache()
-        print("[voxcpm_server] 모델 언로드 완료.")
+        print("[voxcpm_server] Model unloaded.")
 
 
 app = FastAPI(
     title="VoxCPM2 server",
     version="1.0.0",
-    description="VoxCPM2 controllable TTS / cloning 서버 (port 8003)",
+    description="VoxCPM2 controllable TTS / cloning server (port 8003)",
 )
 
 
@@ -134,27 +134,27 @@ def status() -> dict:
 @app.post("/load")
 def load() -> dict:
     if _model is not None:
-        return {"ok": True, "message": "이미 로드됨."}
+        return {"ok": True, "message": "Already loaded."}
     try:
         _load_model()
     except Exception as e:
-        raise HTTPException(500, f"모델 로드 실패: {e}")
-    return {"ok": True, "message": "로드 완료.", "sample_rate": _model_sr}
+        raise HTTPException(500, f"Model load failed: {e}")
+    return {"ok": True, "message": "Load complete.", "sample_rate": _model_sr}
 
 
 @app.post("/unload")
 def unload() -> dict:
     _unload_model()
-    return {"ok": True, "message": "언로드 완료."}
+    return {"ok": True, "message": "Unload complete."}
 
 
 @app.post("/generate", response_model=GenerateResponse)
 def generate(req: GenerateRequest) -> GenerateResponse:
     if _model is None:
-        raise HTTPException(503, "모델이 로드되지 않았습니다. POST /load 를 먼저 호출하세요.")
+        raise HTTPException(503, "Model not loaded. Call POST /load first.")
 
     if req.reference_wav_path and not Path(req.reference_wav_path).exists():
-        raise HTTPException(404, f"reference_wav_path 파일 없음: {req.reference_wav_path}")
+        raise HTTPException(404, f"reference_wav_path File not found: {req.reference_wav_path}")
 
     mode = "voice_clone" if req.reference_wav_path else "voice_design"
 
@@ -180,7 +180,7 @@ def generate(req: GenerateRequest) -> GenerateResponse:
                 inference_timesteps=req.inference_timesteps,
             )
     except Exception as e:
-        raise HTTPException(500, f"생성 실패: {e}")
+        raise HTTPException(500, f"Generation failed: {e}")
 
     elapsed = time.time() - t0
     sf.write(str(out_path), wav, _model_sr)

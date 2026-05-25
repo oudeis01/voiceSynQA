@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """Phase B' 갈래 1 part 2 — Anchor peak normalization.
 
-사용자 가설: anchor compound gain → 내부 클리핑 → output trim → distortion 잔재.
-실험: 3 도구 FINAL anchor 를 peak -6 dBFS 로 linear scale → 재합성 → distortion 변화 측정.
+use자 가설: anchor compound gain → internal 클리핑 → output trim → distortion 잔재.
+실험: 3 Engine FINAL anchor 를 peak -6 dBFS 로 linear scale → 재Synthesis → distortion 변화 Measurement.
 
 방식:
 - linear gain only (no compression, no limiter, no resampling)
 - scale factor = target_peak_linear / current_peak
 - target = -6 dBFS = 0.501187 linear
-- 원본 보존, 별도 파일 (`anchor_<tool>_FINAL_norm6.wav`)
+- 원본 보존, 별도 File (`anchor_<tool>_FINAL_norm6.wav`)
 - JSON metadata sidecar (original peak, scale factor, target dBFS)
 
-사용:
+Usage:
   python scripts/normalize_anchor.py --dry-run            # 계획만
-  python scripts/normalize_anchor.py                      # 3 도구 모두
-  python scripts/normalize_anchor.py --tool voxcpm2       # 단일 도구
-  python scripts/normalize_anchor.py --target-dbfs -3     # target 변경
+  python scripts/normalize_anchor.py                      # 3 Engine 모두
+  python scripts/normalize_anchor.py --tool voxcpm2       # single Engine
+  python scripts/normalize_anchor.py --target-dbfs -3     # target change
 """
 from __future__ import annotations
 
@@ -135,10 +135,10 @@ def print_record(r: dict) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dry-run", action="store_true", help="계획만 출력")
-    ap.add_argument("--tool", choices=TOOLS, default=None, help="단일 도구만 (기본: 모두)")
-    ap.add_argument("--target-dbfs", type=float, default=-6.0, help="target peak dBFS (기본 -6)")
-    ap.add_argument("--suffix", default=None, help="출력 파일 suffix (기본: norm<abs(target_dbfs)>)")
+    ap.add_argument("--dry-run", action="store_true", help="계획만 Output")
+    ap.add_argument("--tool", choices=TOOLS, default=None, help="single Engine만 (Default: 모두)")
+    ap.add_argument("--target-dbfs", type=float, default=-6.0, help="target peak dBFS (Default -6)")
+    ap.add_argument("--suffix", default=None, help="Output File suffix (Default: norm<abs(target_dbfs)>)")
     args = ap.parse_args()
 
     if args.target_dbfs > 0:
