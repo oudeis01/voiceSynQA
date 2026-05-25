@@ -17,18 +17,26 @@ Multi-engine TTS comparison and audio QA pipeline with unified REST microservice
 - [Project Structure](#project-structure)
 - [VRAM Management](#vram-management)
 - [Tech Stack](#tech-stack)
+- [Ethical Considerations](#ethical-considerations)
 - [License](#license)
 
 ## Overview
 
-voiceSynQA is a multi-engine TTS comparison and audio quality assurance pipeline. Three SOTA TTS engines run behind individual FastAPI microservices, with a dedicated QA server providing automated audio quality analysis — ASR transcription, speaker verification, loudness normalization, and multi-mode artifact detection.
+voiceSynQA is a multi-engine TTS evaluation framework: three SOTA Korean-capable TTS engines (OmniVoice, Qwen3-TTS, VoxCPM2) run behind individual FastAPI microservices, with a first-party QA pipeline that scores every generation on three independent axes — transcription fidelity (CER), speaker identity (ECAPA-TDNN cosine), and broadcast-grade loudness (EBU R128).
 
-**Key stats:**
-- ~5,800 lines of Python
-- 4 FastAPI REST microservices
-- 2 Gradio frontends (Pipeline UI + Cloning UI)
-- 6 audio analysis scripts (tick, plosive, spectral, pitch, voiced discontinuity, speaker similarity)
-- 5 ML models integrated (OmniVoice, Qwen3-TTS, VoxCPM2, Whisper large-v3-turbo, SpeechBrain ECAPA-TDNN)
+The project grew out of a real production question: *given three open-source TTS engines, which one produces character voices acceptable for indie-game and audiobook delivery, and how do you measure "acceptable" automatically rather than by ear?* The answer became the orchestration layer in `webui/` and the QA pipeline in `webui/servers/qa_server.py` plus the artifact-detection scripts in `scripts/`.
+
+**Third-party (submodules under `models/`):** OmniVoice, Qwen3-TTS, VoxCPM2 — used as imported libraries via their own `pyproject.toml`, not modified.
+
+**First-party (this repository):**
+- 4 FastAPI REST microservices wrapping the three engines + a dedicated QA server (~1.2k LOC under `webui/servers/`)
+- Shared HTTP client, lifecycle manager, and Gradio panel components (`webui/shared/`)
+- QA pipeline: custom Levenshtein-based Korean CER, ECAPA-TDNN dual-model speaker similarity (anchor / multi-anchor / all-pairs modes), `pyloudnorm`-based EBU R128 normalisation with peak-ceiling enforcement
+- 6 standalone audio-artifact detectors written from numpy + STFT primitives (tick, plosive, spectral, pitch stability, voiced-discontinuity, batch speaker-sim)
+- Metadata schema v2.0 capturing model pin, anchor reference, QA verdict, and timer block for every synthesis attempt — designed for reproducible A/B comparison across engines
+- 2 Gradio frontends with explicit VRAM load/unload controls
+
+**Why a first-party QA layer:** none of the three TTS engines ship a comparable evaluation pipeline. Engine outputs are not directly comparable without normalised loudness, transcription scoring against the source text, and identity scoring against a reference anchor. That measurement gap is what this repository fills.
 
 ## Architecture
 
@@ -58,9 +66,11 @@ The QA server (`qa_server`) performs three-stage audio quality analysis:
 
 ### Stage 1: Transcription Accuracy (CER)
 - **Model**: Whisper large-v3-turbo
-- **Metric**: Character Error Rate (CER) via custom Levenshtein distance optimized for Korean
+- **Metric**: Character Error Rate (CER) via a hand-written Levenshtein DP, not `jiwer` or `editdistance`
 - **Threshold**: configurable (default CER < 0.08)
-- Non-verbal tags (e.g., `[sigh]`, `[question-oh]`) are stripped before comparison
+- Non-verbal tags (e.g., `[sigh]`, `[question-oh]`) emitted by the OmniVoice voice-design path are stripped before comparison
+
+**Why a custom CER implementation for Korean:** library CER tools tokenise on whitespace or on Unicode scalar values and treat punctuation as content. Korean ASR output from Whisper introduces three failure modes that those defaults score incorrectly: (1) inconsistent spacing in compound nouns and verb endings (the reference text and the ASR transcript will frequently agree at the character level but disagree at the token level); (2) Hangul-syllable vs Jamo-decomposed comparisons depending on font/normalisation; (3) full-width vs half-width punctuation drift. The QA server normalises whitespace + punctuation, then runs Levenshtein at the syllable level — the metric matches what a Korean reader would call "the same sentence."
 
 ### Stage 2: Speaker Verification
 - **Model**: SpeechBrain ECAPA-TDNN (`speechbrain/spkrec-ecapa-voxceleb`)
@@ -91,46 +101,60 @@ Located in `scripts/`, these run independently of the REST servers:
 
 - Python 3.10+
 - Conda (Miniconda/Miniforge)
-- NVIDIA GPU with CUDA (RTX 4080 16GB tested)
-- Git
+- NVIDIA GPU with CUDA (development was done on a single RTX 4080 16 GB — see [VRAM Management](#vram-management) for the design implications of that constraint)
+- Git (with submodule support)
 
 ### 1. Clone and Initialize Submodules
 
 ```bash
-git clone https://github.com/yourusername/voiceSynQA.git
+git clone https://github.com/oudeis01/voiceSynQA.git
 cd voiceSynQA
 git submodule update --init --recursive
 ```
 
+The three TTS engines under `models/` are upstream repositories pinned to specific commits:
+
+| Submodule | Upstream | Pinned commit |
+|-----------|----------|---------------|
+| `models/OmniVoice` | [k2-fsa/OmniVoice](https://github.com/k2-fsa/OmniVoice) | 0.1.5+4 |
+| `models/Qwen3-TTS` | [QwenLM/Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) | main @ 022e286 |
+| `models/VoxCPM` | [OpenBMB/VoxCPM](https://github.com/OpenBMB/VoxCPM) | 2.0.3+5 |
+
 ### 2. Create Conda Environments
 
-Each TTS engine requires a separate conda environment due to dependency conflicts:
+Each TTS engine has its own pinned dependency tree, so it gets its own conda env. Engine dependencies are reused directly from each submodule's `pyproject.toml`; this repository only adds two small dep files: `requirements_qa.txt` (QA stack: Whisper + SpeechBrain + pyloudnorm) and `requirements_webui.txt` (Gradio + FastAPI + HTTP client).
 
 ```bash
-# OmniVoice (also used for Gradio frontends)
+# --- OmniVoice ---
 conda create -n omnivoice python=3.10 -y
 conda activate omnivoice
-pip install -r requirements_omnivoice.txt
+pip install -e ./models/OmniVoice
+pip install -r requirements_webui.txt
 conda deactivate
 
-# Qwen3-TTS
+# --- Qwen3-TTS ---
 conda create -n qwen3-tts python=3.10 -y
 conda activate qwen3-tts
-pip install -r requirements_qwen3tts.txt
+pip install -e ./models/Qwen3-TTS
+pip install -r requirements_webui.txt
 conda deactivate
 
-# VoxCPM2
+# --- VoxCPM2 ---
 conda create -n voxcpm_batch python=3.10 -y
 conda activate voxcpm_batch
-pip install -r requirements_voxcpm.txt
+pip install -e ./models/VoxCPM
+pip install -r requirements_webui.txt
 conda deactivate
 
-# QA server + shared utilities
+# --- QA server + analysis scripts ---
 conda create -n voice_synth_QA python=3.10 -y
 conda activate voice_synth_QA
 pip install -r requirements_qa.txt
+pip install -r requirements_webui.txt
 conda deactivate
 ```
+
+The `omnivoice` env also serves as the default for running the Gradio frontends (the smallest engine, ~2.0 GB VRAM, so it can coexist with the QA server).
 
 ### 3. Launch Servers
 
@@ -321,16 +345,20 @@ voiceSynQA/
 
 ## VRAM Management
 
-RTX 4080 (16 GB VRAM) cannot load all models simultaneously (~15.1 GB total). The system uses explicit load/unload endpoints:
+Development hardware: a single RTX 4080 with 16 GB VRAM. The combined working set of the five models is ~15.1 GB, which means **at most two of the four services can be resident in VRAM at any given time**. The architecture treats this as a first-class constraint rather than something to mask:
 
-| Service | Conda Env | VRAM | Coexistence |
-|---------|-----------|------|-------------|
+- Every server exposes explicit `POST /load` and `POST /unload` endpoints
+- FastAPI `lifespan` releases all weights on shutdown; the QA server uses `lifespan` to load/release as a single unit
+- Both Gradio frontends surface VRAM load/unload toggles per engine
+
+| Service | Conda Env | VRAM | Coexistence on a 16 GB card |
+|---------|-----------|------|------------------------------|
 | OmniVoice | `omnivoice` | ~2.0 GB | + QA server (~5.4 GB total) |
 | Qwen3-TTS | `qwen3-tts` | ~4.2 GB | Standalone only |
 | VoxCPM2 | `voxcpm_batch` | ~5.5 GB | Standalone only |
 | QA (Whisper + ECAPA) | `voice_synth_QA` | ~3.4 GB | + OmniVoice |
 
-The Gradio frontends include VRAM toggle controls for explicit load/unload.
+**Note on production deployment:** the load/unload endpoints here are a single-GPU adaptation, not a general resource controller. A production deployment with multi-GPU or autoscaling hardware would replace this layer with finer-grained controls — per-request placement, queue-aware admission, model-level affinity, and similar — for which the FastAPI surface already gives a clean integration point.
 
 ## Tech Stack
 
@@ -343,6 +371,14 @@ The Gradio frontends include VRAM toggle controls for explicit load/unload.
 - **ML Runtime**: PyTorch 2.x, CUDA
 - **Environment**: Conda for dependency isolation across engines
 
+## Ethical Considerations
+
+Voice cloning is a dual-use technology. Any deployment of the voice-clone modes of OmniVoice or VoxCPM2 should obtain explicit, documented consent from the source speaker for the specific output use case. Re-running the cloning pipeline with arbitrary third-party voices without consent is outside the intended use of this repository.
+
+The QA layer is also useful as a *defensive* signal: speaker similarity scoring (`speaker_sim.py`, the QA server `/sim` endpoint) can detect whether a downstream audio asset matches a known reference voice, which is the same primitive needed for unauthorised-clone detection.
+
 ## License
 
 MIT License — see [LICENSE](LICENSE) file for details.
+
+The three TTS engines under `models/` are included as git submodules and remain under their upstream Apache-2.0 licenses.

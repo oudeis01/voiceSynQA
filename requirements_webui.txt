@@ -1,0 +1,10 @@
+# Shared WebUI layer: Gradio frontends + HTTP client + FastAPI mounting.
+# Install on top of any engine env (omnivoice / qwen3-tts / voxcpm_batch) that runs a Gradio frontend.
+
+fastapi>=0.104
+uvicorn[standard]>=0.27
+pydantic>=2.0
+gradio>=6.0,<7.0
+requests>=2.31
+soundfile>=0.12
+PyYAML>=6.0

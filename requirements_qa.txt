@@ -1,0 +1,18 @@
+# QA server (webui/servers/qa_server.py) + analysis scripts (scripts/detect_*, measure_*, speaker_sim)
+# Installed in the `voice_synth_QA` conda env.
+
+# Web stack
+fastapi>=0.104
+uvicorn[standard]>=0.27
+pydantic>=2.0
+
+# ML / audio
+torch>=2.4
+torchaudio>=2.4
+numpy>=1.24
+soundfile>=0.12
+
+# QA-specific
+openai-whisper>=20240930      # ASR for CER
+speechbrain>=1.0              # ECAPA-TDNN speaker verification
+pyloudnorm>=0.1.1             # EBU R128 loudness
