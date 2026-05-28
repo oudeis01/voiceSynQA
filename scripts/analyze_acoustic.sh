@@ -2,21 +2,21 @@
 # ============================================================
 # Acoustic Analysis Pipeline (sox + ffmpeg)
 # ============================================================
-# Phase A/B 산출물·다른 sprint·외부 음원 모두 동일하게 분석.
+# Runs the same analysis over Phase A/B outputs, other sprints, or external audio.
 #
-# 측정 6종:
-#   [1] 게인 (sox stat: Peak / RMS / Crest)
-#   [2] 클리핑 위험 판정 (Peak 진폭 기준)
-#   [3] ffmpeg volumedetect 크로스체크
-#   [4] ffmpeg astats 클리핑 (Flat factor / DC offset)
-#   [5] 노이즈플로어 + Dynamic Range (RMS trough / DR / NF count)
+# Six measurements:
+#   [1] Gain (sox stat: Peak / RMS / Crest)
+#   [2] Clipping risk (based on peak amplitude)
+#   [3] ffmpeg volumedetect cross-check
+#   [4] ffmpeg astats clipping (Flat factor / DC offset)
+#   [5] Noise floor + Dynamic Range (RMS trough / DR / NF count)
 #   [6] Headroom + Effective Bit Depth
 #
-# 사용:
-#   scripts/analyze_acoustic.sh                                   # 기본: samples/today/*.wav
+# Usage:
+#   scripts/analyze_acoustic.sh                                   # default: samples/today/*.wav
 #   scripts/analyze_acoustic.sh --dir samples/today --pattern 'phaseB*.wav'
 #   scripts/analyze_acoustic.sh --pattern 'phaseA_voxcpm2_*.wav'
-#   scripts/analyze_acoustic.sh > results/today/phaseB_acoustic.md  # 결과를 파일로
+#   scripts/analyze_acoustic.sh > results/today/phaseB_acoustic.md  # write to file
 #   scripts/analyze_acoustic.sh -h
 # ============================================================
 
@@ -44,7 +44,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# DIR 기본: samples/today (호환). 상대 경로면 프로젝트 루트 기준.
+# DIR default: samples/today. Relative paths are resolved against the project root.
 if [[ -z "$DIR" ]]; then
   DIR="$PROJECT_ROOT/samples/today"
 elif [[ "$DIR" != /* ]]; then
@@ -86,9 +86,9 @@ echo "============================================================"
 echo ""
 
 # ---------------------------------------------------------------
-# 1. 게인 분석 (sox stat: Peak dB, RMS dB, Crest Factor)
+# 1. Gain analysis (sox stat: Peak dB, RMS dB, Crest Factor)
 # ---------------------------------------------------------------
-echo "=== [1] 게인 분석 (Peak / RMS / Crest Factor) ==="
+echo "=== [1] Gain analysis (Peak / RMS / Crest Factor) ==="
 echo ""
 printf "%-60s | %8s | %8s | %6s | %6s | %5s\n" "File" "Peak_dB" "RMS_dB" "Peak_amp" "RMS_amp" "Crest"
 printf "%-60s | %8s | %8s | %6s | %6s | %5s\n" "------------------------------------------------------------" "--------" "--------" "------" "------" "-----"
@@ -110,9 +110,9 @@ done
 echo ""
 
 # ---------------------------------------------------------------
-# 2. 클리핑 위험 판정 (Peak amplitude 기준)
+# 2. Clipping risk (based on peak amplitude)
 # ---------------------------------------------------------------
-echo "=== [2] 클리핑 위험 판정 ==="
+echo "=== [2] Clipping risk ==="
 echo ""
 printf "%-60s | %10s | %8s | %8s | %s\n" "File" "Peak_amp" "Flat" "Pk_count" "Status"
 printf "%-60s | %10s | %8s | %8s | %s\n" "------------------------------------------------------------" "----------" "--------" "--------" "------"
@@ -137,9 +137,9 @@ done
 echo ""
 
 # ---------------------------------------------------------------
-# 3. ffmpeg volumedetect 크로스체크
+# 3. ffmpeg volumedetect cross-check
 # ---------------------------------------------------------------
-echo "=== [3] ffmpeg volumedetect 크로스체크 ==="
+echo "=== [3] ffmpeg volumedetect cross-check ==="
 echo ""
 printf "%-60s | %12s | %12s\n" "File" "max_volume" "mean_volume"
 printf "%-60s | %12s | %12s\n" "------------------------------------------------------------" "------------" "------------"
@@ -158,9 +158,9 @@ done
 echo ""
 
 # ---------------------------------------------------------------
-# 4. ffmpeg astats 상세 클리핑 분석 (Flat Factor, DC offset)
+# 4. ffmpeg astats detailed clipping analysis (Flat Factor, DC offset)
 # ---------------------------------------------------------------
-echo "=== [4] ffmpeg astats 상세 클리핑 분석 ==="
+echo "=== [4] ffmpeg astats detailed clipping analysis ==="
 echo ""
 printf "%-60s | %8s | %8s | %6s | %10s\n" "File" "Peak_dB" "Flat" "Crest" "DC_offset"
 printf "%-60s | %8s | %8s | %6s | %10s\n" "------------------------------------------------------------" "--------" "--------" "------" "----------"
@@ -181,9 +181,9 @@ done
 echo ""
 
 # ---------------------------------------------------------------
-# 5. 노이즈플로어 + 다이나믹 레인지 종합 분석
+# 5. Noise floor + Dynamic Range overview
 # ---------------------------------------------------------------
-echo "=== [5] 노이즈플로어 + 다이나믹 레인지 ==="
+echo "=== [5] Noise floor + Dynamic Range ==="
 echo ""
 printf "%-55s | %7s | %7s | %8s | %6s | %6s | %6s | %s\n" "File" "Peak_dB" "RMS_dB" "RMS_thru" "DR(dB)" "Crest" "NF_cnt" "Status"
 printf "%-55s | %7s | %7s | %8s | %6s | %6s | %6s | %s\n" "-------------------------------------------------------" "-------" "-------" "--------" "------" "------" "------" "------"
@@ -210,7 +210,7 @@ done
 echo ""
 
 # ---------------------------------------------------------------
-# 6. Headroom + Effective Bit Depth 분석
+# 6. Headroom + Effective Bit Depth
 # ---------------------------------------------------------------
 echo "=== [6] Headroom + Effective Bit Depth ==="
 echo ""
@@ -235,5 +235,5 @@ done
 
 echo ""
 echo "============================================================"
-echo " 분석 완료"
+echo " Analysis complete"
 echo "============================================================"

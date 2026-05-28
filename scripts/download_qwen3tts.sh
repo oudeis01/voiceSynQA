@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Qwen3-TTS 3개 모델 다운로드
+# Download the three Qwen3-TTS models.
 # conda env: qwen3-tts
-# 사용: bash scripts/download_qwen3tts.sh [--skip-custom-voice]
-# 예상 다운로드: ~10-12 GB (3 models × ~3-4 GB)
+# Usage: bash scripts/download_qwen3tts.sh [--skip-custom-voice]
+# Expected download: ~10-12 GB (3 models x ~3-4 GB)
 #
-# 모델:
-#   - Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign  (Phase A anchor 생성용; 필수)
-#   - Qwen/Qwen3-TTS-12Hz-1.7B-Base         (Phase B ICL 클로닝용; 필수)
-#   - Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice  (Phase A 보조; preset+instruct, 옵션)
+# Models:
+#   - Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign  (Phase A anchor; required)
+#   - Qwen/Qwen3-TTS-12Hz-1.7B-Base         (Phase B ICL cloning; required)
+#   - Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice  (Phase A supplementary; preset + instruct; optional)
 
 set -euo pipefail
 
@@ -22,7 +22,7 @@ for arg in "$@"; do
         --skip-custom-voice) SKIP_CUSTOM_VOICE=1 ;;
         -h|--help)
             echo "Usage: $0 [--skip-custom-voice]"
-            echo "  --skip-custom-voice  : CustomVoice 모델 건너뛰기 (디스크 ~3-4 GB 절약)"
+            echo "  --skip-custom-voice  : skip the CustomVoice model (saves ~3-4 GB)"
             exit 0 ;;
     esac
 done
@@ -34,34 +34,34 @@ REPOS=(
 if [[ "${SKIP_CUSTOM_VOICE}" -eq 0 ]]; then
     REPOS+=("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice")
 else
-    log_warn "CustomVoice 건너뛰기 (--skip-custom-voice)"
+    log_warn "Skipping CustomVoice (--skip-custom-voice)"
 fi
 
 echo "============================================="
-echo " Qwen3-TTS 다운로드 (${#REPOS[@]}개 모델)"
+echo " Qwen3-TTS download (${#REPOS[@]} models)"
 echo "============================================="
 
 activate_env "${ENV_NAME}"
 ensure_hf_cli
 check_disk
 
-# qwen_tts 패키지 확인
-# (Qwen3-TTS 레포 루트에서 `pip install -e .` 또는 별도 패키지 설치 가정)
+# Verify the qwen_tts package is importable
+# (Assumes `pip install -e .` from the Qwen3-TTS repo root or a separate package install.)
 if ! python -c "from qwen_tts import Qwen3TTSModel" 2>/dev/null; then
-    log_warn "qwen_tts 모듈 import 실패. Qwen3-TTS 레포 루트에서 'pip install -e .' 권장."
-    log_warn "(이번 스크립트는 가중치 다운로드만; 모듈 미설치여도 다운로드는 진행)"
+    log_warn "qwen_tts module not importable. Recommended: 'pip install -e .' from the Qwen3-TTS repo root."
+    log_warn "(This script only downloads weights; download will still proceed.)"
 fi
 
-# 디스크 사전 안내
-log_info "총 ${#REPOS[@]}개 모델 × 3-4 GB ≈ $((${#REPOS[@]}*4)) GB 필요"
+# Disk pre-check notice
+log_info "Total: ${#REPOS[@]} models x 3-4 GB ~ $((${#REPOS[@]}*4)) GB required"
 
 for REPO in "${REPOS[@]}"; do
     download_repo "${REPO}"
 done
 
-# 검증
-log_info "스냅샷 검증..."
-# bash 배열을 환경변수(공백 구분 문자열)로 python에 전달
+# Verify snapshots
+log_info "Verifying snapshots..."
+# Pass the bash array to python as a space-separated env var
 export QWEN3TTS_REPOS="${REPOS[*]}"
 python - <<'PY'
 import os
@@ -79,6 +79,6 @@ PY
 
 show_cache_summary
 
-log_ok "Qwen3-TTS 다운로드 완료."
+log_ok "Qwen3-TTS download complete."
 echo ""
-echo "다음 단계: bash scripts/download_wavlm.sh"
+echo "Next step: bash scripts/download_wavlm.sh"
