@@ -1,191 +1,191 @@
-# Anchor 생성 헬퍼 사용 안내
+# Anchor Generation Helper Guide
 
-> **상태**: Step 5 완료. FINAL anchor 3종 확정됨. 이 문서는 향후 재 iteration 또는 다른 페르소나로 anchor 재생성 시 참조.
+> **Status**: Step 5 completed. Three FINAL anchors are locked in. This document is for future re-iterations or for regenerating anchors with a different persona.
 
-## 0. 목적
+## 0. Purpose
 
-3개 도구(VoxCPM2 / OmniVoice / Qwen3-TTS) 각각에서 캐릭터 페르소나에 맞는 **anchor 음성**을 생성한다. 모든 후속 Phase A/B 합성은 이 anchor 또는 페르소나 YAML 의 `base_description`/`base_instruct` 를 기준으로 작동한다.
+For each of the three TTS engines (VoxCPM2 / OmniVoice / Qwen3-TTS), generate an **anchor sample** that matches the character persona. All downstream Phase A/B synthesis is anchored to either the anchor wav or the persona YAML's `base_description` / `base_instruct`.
 
-**최종 산출물 (각 도구마다)**:
-- `samples/today/anchor_<tool>_FINAL.wav` (5-10초)
-- `samples/today/anchor_<tool>_transcript.txt` (anchor 의 정확한 한국어 발화)
+**Final artifacts (per engine)**:
+- `samples/today/anchor_<tool>_FINAL.wav` (5-10 seconds)
+- `samples/today/anchor_<tool>_transcript.txt` (the exact Korean transcript spoken in the anchor)
 
-`<tool>` ∈ {`voxcpm2`, `omnivoice`, `qwen3tts`}
-
----
-
-## 1. SSoT 구조 (페르소나 YAML)
-
-모든 텍스트·instruction 의 단일 정의 위치는 `personas/character_01.yaml`.
-
-- **`dialogues:`** — 모든 대사 (anchor + 4감정 × 2 variant). 텍스트 수정 시 여기만 수정.
-- **`tools.<name>.voice_design.base_description`** (VoxCPM2) / `base_instruct` (Qwen3-TTS, OmniVoice) — 도구별 기본 instruction.
-- **`tools.<name>.voice_design.emotion_modifiers`** — 감정별 prefix/suffix. base + modifier 결합으로 4감정 표현.
-- **`tools.<name>.final_anchor`** — FINAL anchor 경로 + origin metadata.
-
-스크립트는 dialogue 키 (`anchor`, `happy_v1` 등) 와 emotion 키 (`neutral`, `calm`, `happy`, `angry`) 만 인자로 받고, 결합은 `_lib_anchor_common.combine_*_input()` 가 처리.
+`<tool>` is one of `voxcpm2`, `omnivoice`, `qwen3tts`.
 
 ---
 
-## 2. 공통 워크플로우 (재 iteration 시)
+## 1. SSoT Structure (Persona YAML)
+
+The single source of truth for all text and instructions is `personas/character_01.yaml`.
+
+- **`dialogues:`** -- all lines (anchor + 4 emotions x 2 variants). Edit text here and only here.
+- **`tools.<name>.voice_design.base_description`** (VoxCPM2) / `base_instruct` (Qwen3-TTS, OmniVoice) -- per-engine baseline instruction.
+- **`tools.<name>.voice_design.emotion_modifiers`** -- prefix/suffix per emotion. Combining base + modifier produces the four emotional variants.
+- **`tools.<name>.final_anchor`** -- the FINAL anchor path plus origin metadata.
+
+Scripts accept only the dialogue key (`anchor`, `happy_v1`, ...) and the emotion key (`neutral`, `calm`, `happy`, `angry`); the combination is handled by `_lib_anchor_common.combine_*_input()`.
+
+---
+
+## 2. Common Workflow (Re-iteration)
 
 ```
-[1] conda env 활성화 (도구별 env)
-[2] python scripts/anchor_<tool>.py --list           # dialogue 키 / modifier 후보 확인
-[3] python scripts/anchor_<tool>.py [옵션]           # 합성 1회
-[4] 결과 wav 청취                                     # 직접 듣는다
-[5] OK이면 → cp 후 페르소나 YAML 의 final_anchor 갱신
-   안 OK이면 → seed / --description / --instruct / --emotion / cfg 등 바꿔서 [3]부터
+[1] Activate the per-tool conda env
+[2] python scripts/anchor_<tool>.py --list           # inspect dialogue keys / modifier candidates
+[3] python scripts/anchor_<tool>.py [options]        # one synthesis pass
+[4] Listen to the resulting wav                       # ear test, no shortcuts
+[5] If OK -> cp the file and update final_anchor in the persona YAML.
+    If not -> change seed / --description / --instruct / --emotion / cfg and return to [3].
 ```
 
-각 합성 실행 시 wav 옆에 `.json` 메타데이터 자동 저장. 어떤 파라미터로 만든 anchor 인지 추적 가능.
+Each run also writes a `.json` metadata file next to the wav, so you can always trace which parameters produced a given anchor.
 
-청취 체크리스트:
-- [ ] 성별·나이 맞음
-- [ ] 음역 맞음
-- [ ] 발음 또렷
-- [ ] 페르소나 톤이 들림
-- [ ] 끊김·잡음 없음
-- [ ] 실존 인물·성우와 닮지 않음 (저작권 안전)
+Listening checklist:
+- [ ] Gender / age match
+- [ ] Pitch register matches
+- [ ] Diction is clear
+- [ ] Persona tone is audible
+- [ ] No artifacts, dropouts, or noise
+- [ ] Does not resemble any real person or voice actor (copyright safety)
 
 ---
 
-## 3. VoxCPM2 anchor
+## 3. VoxCPM2 Anchor
 
 ```bash
 conda activate voxcpm_batch
 
-# dialogue 키 + emotion modifier 목록
+# Dialogue keys + emotion modifier list
 python scripts/anchor_voxcpm2.py --list
 
-# 기본 (anchor dialogue, modifier 없음)
+# Default (anchor dialogue, no modifier)
 python scripts/anchor_voxcpm2.py
 
-# 시드 명시
+# Fixed seed
 python scripts/anchor_voxcpm2.py --seed 42
 
-# 다른 대사 + 감정 modifier 적용
+# Different line + emotion modifier
 python scripts/anchor_voxcpm2.py --dialogue happy_v1 --emotion happy
 
-# description 직접 override (base + modifier 무시)
+# Override description directly (base + modifier are ignored)
 python scripts/anchor_voxcpm2.py --description "A bubbly teenage girl with a clear bell-like high voice"
 
-# dialogue 직접 override
+# Override the dialogue text directly
 python scripts/anchor_voxcpm2.py --text "다른 텍스트로 시험"
 
-# 품질 파라미터 (default vs max-deterministic)
+# Quality parameters (default vs max-deterministic)
 python scripts/anchor_voxcpm2.py                     # default: cfg=2.0, timesteps=10
 python scripts/anchor_voxcpm2.py --cfg 2.5 --timesteps 16   # max-deterministic
 ```
 
-**FINAL 확정 시**: `cp` 후 페르소나 YAML 의 `tools.voxcpm2.final_anchor` 갱신.
+**When you finalize**: `cp` the file and update `tools.voxcpm2.final_anchor` in the persona YAML.
 
 ---
 
-## 4. OmniVoice anchor
+## 4. OmniVoice Anchor
 
 ```bash
 conda activate omnivoice
 
-# dialogue 키 + base_instruct 확인
+# Dialogue keys + base_instruct
 python scripts/anchor_omnivoice.py --list
 
-# 기본 (anchor dialogue + base_instruct)
+# Default (anchor dialogue + base_instruct)
 python scripts/anchor_omnivoice.py
 
-# 시드 명시
+# Fixed seed
 python scripts/anchor_omnivoice.py --seed 42
 
-# 다른 대사
+# Different line
 python scripts/anchor_omnivoice.py --dialogue happy_v1
 
-# instruct 직접 override (alternatives 시도)
+# Override instruct directly (try alternatives)
 python scripts/anchor_omnivoice.py --instruct "female, young adult, high pitch"
 python scripts/anchor_omnivoice.py --instruct "female, teenager, high pitch, whisper"
 
-# diffusion steps (16=빠름, 32=권장 최대)
+# Diffusion steps (16 = fast, 32 = practical maximum)
 python scripts/anchor_omnivoice.py --num-step 32
 ```
 
-**한국어 voice design 한계 (페르소나 YAML 의 known_limitations 참조)**:
-- 한국어 학습 분포가 EN/ZH 와 다름 → 10대 화자 표현 약함
-- 카테고리에 emotion 없음 → emotion_modifiers null
-- 마침표 호흡 없음 (whisper 제외)
-- **리턴이 tensor → torchaudio.save 사용** (스크립트 내부 처리됨)
+**Korean voice-design limitations (see `known_limitations` in the persona YAML)**:
+- Korean training distribution differs from EN/ZH -> teenage speakers come out weak
+- No emotion category -> `emotion_modifiers` is null for this engine
+- No breath at sentence-final punctuation (except whisper style)
+- **Output is a tensor -> use `torchaudio.save`** (already handled inside the script)
 
 ---
 
-## 5. Qwen3-TTS anchor
+## 5. Qwen3-TTS Anchor
 
 ```bash
 conda activate qwen3-tts
 
-# dialogue 키 + base_instruct + modifier 확인
+# Dialogue keys + base_instruct + modifiers
 python scripts/anchor_qwen3tts.py --list
 
-# 기본 (anchor dialogue, modifier 없음)
+# Default (anchor dialogue, no modifier)
 python scripts/anchor_qwen3tts.py
 
-# 시드 명시 (현재 FINAL 은 seed=42 의 D_chinese_cross_lingual)
+# Fixed seed (the current FINAL uses seed=42, D_chinese_cross_lingual)
 python scripts/anchor_qwen3tts.py --seed 42
 
-# 다른 대사 + 감정 modifier
+# Different line + emotion modifier
 python scripts/anchor_qwen3tts.py --dialogue happy_v1 --emotion happy
 
-# instruct 직접 override
+# Override instruct directly
 python scripts/anchor_qwen3tts.py --instruct "17세 활기찬 소녀, 밝은 중고음"
 
-# 품질 파라미터
+# Quality parameters
 python scripts/anchor_qwen3tts.py                                 # default: T=0.9, top_k=50
 python scripts/anchor_qwen3tts.py --temperature 0.7 --top-k 20 --top-p 0.9   # max-deterministic
 ```
 
-**중요**: `attn_implementation="sdpa"` 고정 (flash_attn 빌드 미스매치 회피, 스크립트 내부 처리됨).
+**Important**: `attn_implementation="sdpa"` is hard-pinned (avoids the flash_attn build mismatch; already handled inside the script).
 
 ---
 
-## 6. VRAM swap 운영
+## 6. VRAM Swap Strategy
 
-3개 모델 동시 로딩 불가 (16 GB). 한 도구 iteration 끝나면 Python 프로세스 종료 권장 (`nvidia-smi` 로 VRAM 확인).
+Loading all three models at once does not fit in 16 GB. After iterating on one engine, kill the Python process before moving on (verify with `nvidia-smi`).
 
-순서 제안:
+Suggested order:
 1. VoxCPM2 (~8 GB)
 2. Qwen3-TTS (~6-8 GB)
 3. OmniVoice (~6-8 GB)
 
-각 도구 첫 합성은 모델 로딩 시간 추가 (각 ~30초-1분 1회).
+The first synthesis for each engine adds a one-time model-loading delay of roughly 30 s to 1 min.
 
 ---
 
-## 7. 파일 명명 규약
+## 7. File Naming Convention
 
-자동 생성:
+Auto-generated:
 ```
 samples/today/anchor_<tool>_<dialogue>_<emotion-or-tag>_seed<N>_r<rev>.wav
-samples/today/anchor_<tool>_<...>.json     # 메타데이터
+samples/today/anchor_<tool>_<...>.json     # metadata
 ```
 
-FINAL 확정 후:
+After finalization:
 ```
 samples/today/anchor_<tool>_FINAL.wav
 samples/today/anchor_<tool>_transcript.txt
 ```
 
-후속 Phase A·B 스크립트는 이 6개 FINAL 파일 + 페르소나 YAML 의 `tools.<name>.final_anchor` 를 입력으로 받음.
+Downstream Phase A / B scripts consume these six FINAL files plus the persona YAML's `tools.<name>.final_anchor`.
 
 ---
 
-## 8. 트러블슈팅
+## 8. Troubleshooting
 
-| 증상 | 원인 후보 | 대응 |
+| Symptom | Likely cause | Fix |
 |---|---|---|
-| OOM | 다른 모델 로드된 상태 | 이전 Python 프로세스 종료, `nvidia-smi` 확인 |
-| 발음 이상 | 텍스트에 영문/숫자 | 한글 풀어쓰기 ("RTX 4080" → "알티엑스 사천팔십") |
-| description / instruct 무시됨 | 너무 길거나 모순 키워드 | 단순화, 1차원만 변경 |
-| 음역이 너무 낮음 | seed 운 | seed 변경 또는 description 에 "high pitch", "bright" 강조 |
-| Qwen3-TTS 마침표 톤 ramp-up | 모델 특성 (사용자 보고) | dialogue 짧게 분할, modifier 활용, seed 변경 |
-| OmniVoice 마침표 호흡 없음 | 모델 한계 (한국어 generalize) | whisper 활용, 또는 텍스트에 쉼표/줄바꿈 명시 |
-| flash_attn 빌드 에러 (qwen3-tts) | torch/cu/flash_attn 버전 미스매치 | `attn_implementation="sdpa"` 사용 (스크립트 내 처리됨) |
-| OmniVoice 저장 duration 0 | 리턴이 tensor 인데 sf.write 사용 | `torchaudio.save` 사용 (스크립트 내 처리됨) |
+| OOM | Another model still loaded | Kill the previous Python process; check with `nvidia-smi` |
+| Mispronunciation | English letters or digits in the text | Spell out in Hangul ("RTX 4080" -> "알티엑스 사천팔십") |
+| description / instruct ignored | Too long, or contradictory keywords | Simplify; vary one dimension at a time |
+| Pitch register too low | Seed luck | Change seed, or strengthen "high pitch", "bright" in the description |
+| Qwen3-TTS sentence-final tone ramp-up | Model behavior (reported by users) | Split the dialogue into shorter spans, leverage modifiers, change seed |
+| OmniVoice no breath at sentence-final punctuation | Model limitation (Korean generalization) | Use whisper style, or insert explicit commas / line breaks in the text |
+| flash_attn build error (qwen3-tts) | torch / CUDA / flash_attn version mismatch | Use `attn_implementation="sdpa"` (already handled in the script) |
+| OmniVoice saved file has duration 0 | Output is a tensor but `sf.write` was used | Use `torchaudio.save` (already handled in the script) |
 
-`.json` 메타데이터에 모든 파라미터 저장됨 → 재현 시 정확히 같은 합성 가능.
+The `.json` metadata captures every parameter, so any run can be reproduced exactly.

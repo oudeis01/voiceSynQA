@@ -1,72 +1,72 @@
-# Qwen3-TTS 사용 가이드 (한국어, RTX 4080 16GB 기준) — Stub
+# Qwen3-TTS Usage Guide (Korean output, RTX 4080 16 GB target) -- Stub
 
-> **이 문서는 stub입니다.** 풀 가이드는 사용자가 이미 작성한 745줄짜리 한국어 문서를 참조하세요:
+> **This document is a stub.** For the full guide, see the 745-line Korean reference the author already wrote:
 >
-> 📖 **풀 가이드**: `/home/choiharam/works/projects/voice_test/Qwen3-TTS/qwen3_tts_voice_settings.md`
+> **Full guide**: `/home/choiharam/works/projects/voice_test/Qwen3-TTS/qwen3_tts_voice_settings.md`
 >
-> 본 stub은 **오늘 작업(`action_plan_today.md`)에 직접 필요한 핵심**만 응축하고, 풀 가이드의 어느 절을 봐야 하는지 안내합니다.
+> This stub condenses **only what today's work (`action_plan_today.md`) needs** and points to the relevant sections of the full guide.
 
 ---
 
-## 1. 개요 (3개 모델)
+## 1. Overview (Three Models)
 
-| 모델 | 역할 | 오늘 사용 |
+| Model | Role | Use today |
 |---|---|---|
-| `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` | preset speaker + instruct (감정/속도/음역 자연어) | (Phase A 옵션) instruct만으로 4감정 시도 |
-| `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` | description으로 새 voice 생성 | **★ Phase A anchor 생성**, Phase B의 시드 |
-| `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | ICL voice cloning (ref_audio + ref_text) | **★ Phase B 4감정 합성** (VoiceDesign anchor 재사용) |
+| `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` | preset speaker + instruct (natural-language emotion / speed / register) | (Phase A optional) 4-emotion synthesis driven by instruct alone |
+| `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` | Generate a new voice from a description | **Phase A anchor generation**, the seed for Phase B |
+| `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | ICL voice cloning (ref_audio + ref_text) | **Phase B 4-emotion synthesis** (reusing the VoiceDesign anchor) |
 
-| 항목 | 값 |
+| Item | Value |
 |---|---|
-| VRAM | 추정 ~6-8 GB (bf16) |
-| 한국어 | 완전 지원 (preset `Sohee` 포함) |
-| 감정 control | CustomVoice·VoiceDesign 모두 자연어 instruct로 가능. Base는 instruct 없음. |
-| 환경 | `conda activate qwen3-tts` |
+| VRAM | ~6-8 GB (bf16) |
+| Korean | Fully supported (includes the `Sohee` preset) |
+| Emotion control | CustomVoice and VoiceDesign both accept natural-language instruct. Base has no instruct. |
+| Environment | `conda activate qwen3-tts` |
 
-### ★ 오늘 핵심 워크플로우 (공식 권장 패턴)
+### Core workflow today (officially recommended pattern)
 
 ```
-[Step 5] VoiceDesign 모델로 anchor 생성 (사용자 iteration)
-   tts_vd.generate_voice_design(text=짧은한국어, language="Korean", instruct=페르소나_자연어)
-        ↓ anchor_qwen3tts_FINAL.wav + transcript 확정
+[Step 5] Generate an anchor with the VoiceDesign model (user iterates)
+   tts_vd.generate_voice_design(text=short_korean, language="Korean", instruct=persona_natural_language)
+        -> anchor_qwen3tts_FINAL.wav + transcript locked in
 
-[Step 7] Base 모델로 4감정 합성
+[Step 7] Synthesize 4 emotions with the Base model
    prompt = tts_base.create_voice_clone_prompt(ref_audio=anchor.wav, ref_text=transcript)
-   for 감정대사 in [평소, 침착, 행복, 분노]:
-       tts_base.generate_voice_clone(text=감정대사, language="Korean", voice_clone_prompt=prompt)
+   for line in [neutral, calm, happy, angry]:
+       tts_base.generate_voice_clone(text=line, language="Korean", voice_clone_prompt=prompt)
 ```
-→ **Base는 instruct 미지원**. 감정은 텍스트(`!`, `…`, non-verbal) + Base 모델의 prosody 추론에 의존.
-→ Phase A에서 **VoiceDesign 단독**으로 4감정 합성(instruct에 감정 포함)도 별도 비교.
+- **Base does not accept instruct.** Emotion comes from the text itself (`!`, `…`, non-verbal cues) plus Base's prosody inference.
+- For comparison, Phase A also runs **VoiceDesign alone** for all four emotions (emotion baked into `instruct`).
 
 ---
 
-## 2. VoiceDesign — 6가지 control type (블로그 발견 사항)
+## 2. VoiceDesign -- six control types (from the official blog)
 
-오늘 페르소나 카드 작성·anchor instruct 작성에 직접 사용. 풀 가이드 §4 참고.
+Used today when writing persona cards and anchor `instruct` strings. See §4 of the full guide.
 
-| # | Control Type | 설명 | 오늘 사용 |
+| # | Control type | Description | Use today |
 |---|---|---|---|
-| 1 | **Acoustic Attribute** | 12개 차원 (gender/pitch/speed/volume/age/clarity/fluency/accent/texture/emotion/tone/personality) | 페르소나 카드 (C) 버전 |
-| 2 | **Age** | 캐릭터 자연어 (예: 撒娇萝莉女声) | 페르소나 카드 (A) 버전 |
-| 3 | **Gradual** | 단일 발화 내 감정 전이 | 추후 (오늘은 안 함) |
-| 4 | **Human-likeness** | laughter/hesitation/filler | non-verbal 보조 |
-| 5 | **Background Information** | 角色姓名/音色信息/身份背景/外貌特征/性格特质/人生信条 | ★ 페르소나 카드 표준 양식 |
-| 6 | **Timbre Reuse** | dict 형식 multi-character | 추후 다캐릭터 작업 시 |
+| 1 | **Acoustic Attribute** | 12 dimensions (gender / pitch / speed / volume / age / clarity / fluency / accent / texture / emotion / tone / personality) | Persona card variant (C) |
+| 2 | **Age** | Free-form character description (e.g. 撒娇萝莉女声) | Persona card variant (A) |
+| 3 | **Gradual** | Emotion transition within a single utterance | Later (not used today) |
+| 4 | **Human-likeness** | laughter / hesitation / fillers | Non-verbal support |
+| 5 | **Background Information** | 角色姓名 / 音色信息 / 身份背景 / 外貌特征 / 性格特质 / 人生信条 | The standard persona-card format |
+| 6 | **Timbre Reuse** | dict-format multi-character | Later, for multi-character work |
 
 ---
 
-## 3. 환경 / 모델 로딩
+## 3. Environment / Model Loading
 
 ```bash
 conda activate qwen3-tts
-# 모델 다운로드: scripts/download_qwen3tts.sh (사용자)
+# Model download: scripts/download_qwen3tts.sh (user)
 ```
 
 ```python
 import torch
 from qwen_tts import Qwen3TTSModel
 
-# VoiceDesign (anchor 생성용)
+# VoiceDesign (for anchor generation)
 tts_vd = Qwen3TTSModel.from_pretrained(
     "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
     device_map="cuda:0",
@@ -74,7 +74,7 @@ tts_vd = Qwen3TTSModel.from_pretrained(
     attn_implementation="flash_attention_2",
 )
 
-# Base (anchor 기반 ICL 클로닝용)
+# Base (ICL cloning from anchor)
 tts_base = Qwen3TTSModel.from_pretrained(
     "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
     device_map="cuda:0",
@@ -83,11 +83,11 @@ tts_base = Qwen3TTSModel.from_pretrained(
 )
 ```
 
-> **VRAM 주의**: 16 GB에 두 모델 동시 로딩 어려움. **VoiceDesign으로 anchor 만든 뒤 unload → Base 로드** 순서.
+> **VRAM caveat**: Loading both models in 16 GB at once is impractical. Generate the anchor with VoiceDesign, **unload it, then load Base**.
 
 ---
 
-## 4. VoiceDesign — anchor 생성 (Step 5)
+## 4. VoiceDesign -- anchor generation (Step 5)
 
 ```python
 wavs, sr = tts_vd.generate_voice_design(
@@ -98,19 +98,19 @@ wavs, sr = tts_vd.generate_voice_design(
 sf.write("anchor_qwen3tts_v1.wav", wavs[0], sr)
 ```
 
-### 4.1 한국어 instruct 작성 패턴
+### 4.1 Writing patterns for Korean `instruct`
 
-- **자연어** (한국어 또는 영어 또는 중국어). 짧아도 작동.
-- 페르소나 카드 양식(Background Information)을 그대로 풀어쓰기:
+- Natural language (Korean, English, or Chinese). Even a short string works.
+- Expand the persona card's Background Information directly:
   ```
   20대 초반 여성. 차분하고 약간 우수 어린 톤.
   음역은 중저음, 음색은 따뜻한 텍스처. 또렷한 발음·표준 한국어.
   성격은 신중하고 관찰적. 평소엔 차분, 행복할 땐 살짝 음역 상승,
   분노할 땐 단호하고 날카로움.
   ```
-- **너무 길지 않게** (5-10줄). attribute 충돌 키워드 회피.
+- **Keep it short** (5-10 lines). Avoid conflicting attribute keywords.
 
-### 4.2 코드 예시 (배치)
+### 4.2 Code example (batch)
 
 ```python
 texts = ["안녕하세요, 만나서 반가워요.", "It's in the top drawer..."]
@@ -124,13 +124,13 @@ wavs, sr = tts_vd.generate_voice_design(
 
 ---
 
-## 5. Base — ICL voice cloning (Step 7)
+## 5. Base -- ICL voice cloning (Step 7)
 
 ```python
 prompt_items = tts_base.create_voice_clone_prompt(
     ref_audio="samples/today/anchor_qwen3tts_FINAL.wav",
     ref_text="anchor 녹음의 정확한 한국어 트랜스크립트.",
-    x_vector_only_mode=False,   # False=ICL (강한 일관성), True=x-vector only (빠름)
+    x_vector_only_mode=False,   # False = ICL (strongest consistency); True = x-vector only (faster)
 )
 
 wavs, sr = tts_base.generate_voice_clone(
@@ -148,10 +148,10 @@ sf.write("phaseB_qwen3tts_neutral.wav", wavs[0], sr)
 
 ### 5.1 `x_vector_only_mode`
 
-- `False` (ICL): anchor의 timbre + prosody 패턴 모두 활용. **identity·자연도 최강**. 오늘 권장.
-- `True`: x-vector embedding만 사용. 빠르지만 일관성 ↓. 비교 검증용.
+- `False` (ICL): uses both the anchor timbre and its prosody pattern. **Strongest identity and naturalness.** Recommended today.
+- `True`: x-vector embedding only. Faster, but consistency drops. Useful for comparison runs.
 
-### 5.2 한 번 prompt 만들면 재사용 (4감정 일괄)
+### 5.2 Build the prompt once, reuse for all four emotions
 
 ```python
 prompt_items = tts_base.create_voice_clone_prompt(ref_audio=REF, ref_text=REF_TEXT, x_vector_only_mode=False)
@@ -176,7 +176,7 @@ for emo, line in LINES.items():
 
 ---
 
-## 6. CustomVoice — preset + instruct (Phase A 보조)
+## 6. CustomVoice -- preset + instruct (Phase A supplementary)
 
 ```python
 tts_cv = Qwen3TTSModel.from_pretrained(
@@ -189,20 +189,20 @@ tts_cv = Qwen3TTSModel.from_pretrained(
 wavs, sr = tts_cv.generate_custom_voice(
     text="그건 절대 용납 못 해!",
     language="Korean",
-    speaker="Sohee",          # 한국어 preset (감정 풍부, 풀 가이드 §3)
+    speaker="Sohee",          # Korean preset (rich emotional range, full guide §3)
     instruct="매우 화난 어조로",
 )
 ```
 
-- **한국어 preset**: `Sohee` (감정 풍부 권장)
-- **instruct는 매우 짧아도 OK**: `"Very happy."`, `"Speaking at an extremely slow pace"`, `"매우 화난 어조로"` 등.
-- **오늘 Phase A에서 CustomVoice도 시도 가능** (단, identity는 preset에 묶이므로 페르소나 일관성은 VoiceDesign 쪽이 우선).
+- **Korean preset**: `Sohee` (rich emotional range; recommended)
+- **`instruct` can be very short**: `"Very happy."`, `"Speaking at an extremely slow pace"`, `"매우 화난 어조로"`, etc.
+- CustomVoice is also usable in Phase A today, but because identity is bound to the preset, persona consistency is better served by VoiceDesign.
 
 ---
 
-## 7. 합성 파라미터 (공통)
+## 7. Common Generation Parameters
 
-오늘 합성 스크립트 공통 dict:
+Shared kwargs used by today's synthesis scripts:
 
 ```python
 common_gen_kwargs = dict(
@@ -219,64 +219,64 @@ common_gen_kwargs = dict(
 )
 ```
 
-- `temperature`: 0.7~0.9 (낮을수록 결정적, 높을수록 다양)
-- `repetition_penalty`: 1.05 권장. 너무 높이면 발음 흐트러짐.
+- `temperature`: 0.7-0.9 (lower = more deterministic, higher = more variety)
+- `repetition_penalty`: 1.05 recommended. Higher values blur pronunciation.
 
 ---
 
-## 8. 4감정 합성 매트릭스 정리
+## 8. 4-Emotion Synthesis Matrix
 
-| Phase | 모델 | 호출 함수 | 감정 주입 방법 |
+| Phase | Model | Call | How emotion enters |
 |---|---|---|---|
-| A | VoiceDesign | `generate_voice_design` | instruct에 감정 포함 (`"...분노할 땐 단호하고 날카로움"`) |
-| A (보조) | CustomVoice | `generate_custom_voice(speaker="Sohee", instruct="매우 화난 어조로")` | preset + 자연어 짧은 instruct |
-| B | Base | `create_voice_clone_prompt` + `generate_voice_clone` | **instruct 없음**. 텍스트 자체와 prosody 추론 |
+| A | VoiceDesign | `generate_voice_design` | Emotion baked into `instruct` (`"...분노할 땐 단호하고 날카로움"`) |
+| A (supplementary) | CustomVoice | `generate_custom_voice(speaker="Sohee", instruct="매우 화난 어조로")` | Preset + short natural-language instruct |
+| B | Base | `create_voice_clone_prompt` + `generate_voice_clone` | **No instruct.** Text itself plus prosody inference. |
 
-→ Base에서 감정 강조 시: 텍스트에 `!`, `…`, 강조 표현 사용. 감정에 따라 짧은 stage direction을 텍스트 안에 넣지는 말 것 (Base는 instruct 없음 → stage direction이 그대로 읽힘).
-
----
-
-## 9. RTX 4080 16GB 메모리 팁
-
-- **모델별 swap**: VoiceDesign 사용 끝나면 `del tts_vd; gc.collect(); torch.cuda.empty_cache()` 후 Base 로딩.
-- `attn_implementation="flash_attention_2"` 권장 (메모리·속도 모두 이득).
-- `dtype=torch.bfloat16` (RTX 4080 지원).
+For stronger emotion in Base, use `!`, `…`, or emphatic phrasing in the text. **Do not** put a stage direction inside the text -- Base has no instruct, so a stage direction is read aloud verbatim.
 
 ---
 
-## 10. 한국어 한정 주의사항
+## 9. RTX 4080 16 GB Memory Tips
 
-1. `language="Korean"` 명시 권장 (`"Auto"`도 가능하나 명시가 안정적).
-2. **한국어 cross-lingual은 작동 확인됨** (공식 블로그 샘플). 중국어 instruct + 한국어 텍스트 합성 가능.
-3. preset `Sohee` 외 한국어 preset은 풀 가이드 §3 표 참조.
-4. **숫자·약어**: 한글 풀어쓰기 권장.
+- **Per-model swap**: after VoiceDesign, run `del tts_vd; gc.collect(); torch.cuda.empty_cache()` before loading Base.
+- `attn_implementation="flash_attention_2"` recommended (memory and speed wins).
+- `dtype=torch.bfloat16` (supported on RTX 4080).
 
 ---
 
-## 11. 풀 가이드(`qwen3_tts_voice_settings.md`) 어느 절을 봐야 하나
+## 10. Korean-Specific Notes
 
-오늘 작업에서 추가로 참조해야 할 풀 가이드 절:
+1. Pass `language="Korean"` explicitly (`"Auto"` works, but explicit is more stable).
+2. **Korean cross-lingual works** (verified by the official blog samples). A Chinese `instruct` driving Korean text is supported.
+3. For Korean presets beyond `Sohee`, see the table in full guide §3.
+4. **Numbers and abbreviations**: spell out in Hangul.
 
-| 작업 | 풀 가이드 절 |
+---
+
+## 11. Which Full-Guide Sections to Read
+
+Sections of `qwen3_tts_voice_settings.md` to consult during today's work:
+
+| Task | Full-guide section |
 |---|---|
-| preset 전체 목록·캐릭터 매칭 | §3. CustomVoice 한국어 preset 표 |
-| VoiceDesign 6가지 control type 깊이 있게 | §4. VoiceDesign 상세 |
-| Background Information 양식 한국어 예시 | §4.5 (또는 페르소나 카드 절) |
-| Acoustic Attribute 12차원 영문 매핑 | §4.1 |
-| Timbre Reuse 다캐릭터 dict | §4.6 (추후 다캐릭터 작업) |
-| 트러블슈팅 (한국어 발음 이상, prosody 어색) | 풀 가이드 후반 트러블슈팅 절 |
+| Full preset list and character mapping | §3. CustomVoice Korean preset table |
+| Deeper coverage of the six VoiceDesign control types | §4. VoiceDesign in detail |
+| Background Information format with Korean examples | §4.5 (or the persona-card section) |
+| Acoustic Attribute 12-dimension English mapping | §4.1 |
+| Timbre Reuse multi-character dict | §4.6 (later, for multi-character work) |
+| Troubleshooting (Korean mispronunciation, awkward prosody) | The troubleshooting section at the end of the full guide |
 
 ---
 
-## 12. 참고 (코드 예제 파일)
+## 12. Reference (Example Files)
 
-레포 내 공식 예제. 작성 시 패턴 추출했고, 다시 fetch 불필요:
+Official examples shipped with the repo. Patterns already extracted; no need to re-fetch:
 
-- `Qwen3-TTS/examples/test_model_12hz_voice_design.py` — VoiceDesign single/batch
-- `Qwen3-TTS/examples/test_model_12hz_custom_voice.py` — CustomVoice single/batch with instruct
-- `Qwen3-TTS/examples/test_model_12hz_base.py` — Base ICL voice clone (single/batch/x_vector_only_mode 모두)
+- `Qwen3-TTS/examples/test_model_12hz_voice_design.py` -- VoiceDesign single / batch
+- `Qwen3-TTS/examples/test_model_12hz_custom_voice.py` -- CustomVoice single / batch with `instruct`
+- `Qwen3-TTS/examples/test_model_12hz_base.py` -- Base ICL voice clone (single / batch / x_vector_only_mode)
 
-## 13. 외부 링크
+## 13. External Links
 
-- 공식 블로그: https://qwen.ai/blog?id=qwen3tts-0115
-- HF 모델: https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign 외 2개
+- Official blog: https://qwen.ai/blog?id=qwen3tts-0115
+- HF models: https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign and two related models
