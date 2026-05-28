@@ -27,7 +27,9 @@ jobs:
           pip install --upgrade pip
           # Only the lightweight deps needed for the pure-Python test suite:
           # no ML models, no CUDA, no TTS engines.
-          pip install pytest ruff
+          # numpy is the one runtime dep test_qa_core.py uses for real (everything
+          # else is stubbed via sys.modules). Keep this list minimal.
+          pip install pytest ruff numpy
 
       - name: Lint with ruff
         run: |
